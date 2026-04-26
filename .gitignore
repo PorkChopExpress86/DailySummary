@@ -1,0 +1,11 @@
+# Secrets
+.env
+
+# Systemd user units (if you prefer to manage them via symlinks or elsewhere)
+# daily-summary.service
+# daily-summary.timer
+
+# Temporary files and logs
+*.log
+.DS_Store
+*.tmp
