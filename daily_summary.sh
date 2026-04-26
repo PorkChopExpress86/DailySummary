@@ -100,21 +100,30 @@ summarize_with_links() {
 echo "🚀 Starting Daily Summary..."
 
 # 1. School Menu
-TODAY_DATE_API=$(date +%Y-%m-%d)
-TODAY_DATE_KEY=$(date +%-m/%-d/%Y)
-DISPLAY_DATE=$(date +"%A, %B %d, %Y")
+DAY_OF_WEEK=$(date +%u) # 1=Mon, 7=Sun
+if [[ "$DAY_OF_WEEK" -lt 6 ]]; then
+    TODAY_DATE_API=$(date +%Y-%m-%d)
+    TODAY_DATE_KEY=$(date +%-m/%-d/%Y)
+    DISPLAY_DATE=$(date +"%A, %B %d, %Y")
 
-URL="https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitems?SchoolId=$SCHOOL_CAFE_ID&ServingDate=$TODAY_DATE_API&ServingLine=$SCHOOL_SERVING_LINE&MealType=$SCHOOL_MEAL_TYPE"
-MENU_JSON=$(curl -s "$URL" -H "Accept: application/json")
+    URL="https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitems?SchoolId=$SCHOOL_CAFE_ID&ServingDate=$TODAY_DATE_API&ServingLine=$SCHOOL_SERVING_LINE&MealType=$SCHOOL_MEAL_TYPE"
+    MENU_JSON=$(curl -s "$URL" -H "Accept: application/json")
 
-if [[ $? -eq 0 && -n "$MENU_JSON" && "$MENU_JSON" != "null" ]]; then
-    HAS_MENU=$(echo "$MENU_JSON" | jq -r "has(\"$TODAY_DATE_KEY\")")
-    if [[ "$HAS_MENU" == "true" ]]; then
-        RAW_CONTENT=$(echo "$MENU_JSON" | jq -r ".\"$TODAY_DATE_KEY\" | to_entries | map(\"|#|\" + .key + \"|@|:\n\" + ([.value[] | \"- \" + .MenuItemDescription] | join(\"\n\"))) | join(\"\n\n\")")
-        PROPER_CONTENT=$(echo "$RAW_CONTENT" | tr '[:upper:]' '[:lower:]' | sed -e 's/\b\(.\)/\u\1/g')
-        MENU_CONTENT=$(echo "$PROPER_CONTENT" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' | sed 's/|#|/<b>/g; s/|@|/<\/b>/g')
-        send_telegram "🍴 School Lunch Menu ($DISPLAY_DATE)" "$MENU_CONTENT"
+    if [[ $? -eq 0 && -n "$MENU_JSON" && "$MENU_JSON" != "null" ]]; then
+        HAS_MENU=$(echo "$MENU_JSON" | jq -r "has(\"$TODAY_DATE_KEY\")")
+        if [[ "$HAS_MENU" == "true" ]]; then
+            RAW_CONTENT=$(echo "$MENU_JSON" | jq -r ".\"$TODAY_DATE_KEY\" | to_entries | map(\"|#|\" + .key + \"|@|:\n\" + ([.value[] | \"- \" + .MenuItemDescription] | join(\"\n\"))) | join(\"\n\n\")")
+            PROPER_CONTENT=$(echo "$RAW_CONTENT" | tr '[:upper:]' '[:lower:]' | sed -e 's/\b\(.\)/\u\1/g')
+            
+            # Skip if menu is not published or empty
+            if [[ -n "$PROPER_CONTENT" ]] && ! echo "$PROPER_CONTENT" | grep -qi "not published"; then
+                MENU_CONTENT=$(echo "$PROPER_CONTENT" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' | sed 's/|#|/<b>/g; s/|@|/<\/b>/g')
+                send_telegram "🍴 School Lunch Menu ($DISPLAY_DATE)" "$MENU_CONTENT"
+            fi
+        fi
     fi
+else
+    echo "📅 Weekend: Skipping School Menu."
 fi
 
 # 2. Weather & Allergy
