@@ -84,8 +84,10 @@ date() {
 # Mock sleep to avoid waiting
 sleep() { :; }
 log_step_time() { :; }
+log_to_json() { :; }
+cleanup_old_logs() { :; }
 
-export -f curl date sleep log_step_time
+export -f curl date sleep log_step_time log_to_json cleanup_old_logs
 
 # --- TEST CASES ---
 

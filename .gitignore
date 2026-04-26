@@ -1,5 +1,6 @@
-# Secrets
+# Secrets and Logs
 .env
+history.json
 
 # Systemd user units (if you prefer to manage them via symlinks or elsewhere)
 # daily-summary.service

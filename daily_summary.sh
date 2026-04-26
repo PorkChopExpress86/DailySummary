@@ -30,8 +30,32 @@ done
 declare -A REPORT_BUFFER
 declare -a REPORT_ORDER
 declare -A STEP_TIMES
+LOG_FILE="$SCRIPT_DIR/history.json"
 
 # --- FUNCTIONS ---
+
+log_to_json() {
+    local title="$1"
+    local content="$2"
+    local timestamp=$(date +%s)
+    
+    # Create file if not exists
+    if [[ ! -f "$LOG_FILE" ]]; then echo "[]" > "$LOG_FILE"; fi
+    
+    # Append new entry
+    local tmp_log=$(mktemp)
+    jq --arg title "$title" --arg content "$content" --arg ts "$timestamp" \
+       '. += [{timestamp: ($ts|tonumber), title: $title, content: $content}]' "$LOG_FILE" > "$tmp_log" && mv "$tmp_log" "$LOG_FILE"
+}
+
+cleanup_old_logs() {
+    if [[ -f "$LOG_FILE" ]]; then
+        local thirty_days_ago=$(date -d "30 days ago" +%s)
+        local tmp_log=$(mktemp)
+        jq --arg limit "$thirty_days_ago" 'map(select(.timestamp > ($limit|tonumber)))' "$LOG_FILE" > "$tmp_log" && mv "$tmp_log" "$LOG_FILE"
+        echo "🧹 Cleaned up logs older than 30 days."
+    fi
+}
 
 log_step_time() {
     local step_name="$1"
@@ -75,8 +99,11 @@ flush_buffer() {
     echo "📤 Sending all reports in order..."
     for title in "${REPORT_ORDER[@]}"; do
         send_telegram "$title" "${REPORT_BUFFER[$title]}"
+        log_to_json "$title" "${REPORT_BUFFER[$title]}"
         sleep 2 # Small delay between messages to ensure order and avoid rate limits
     done
+
+    cleanup_old_logs
 }
 
 fetch_rss_data() {
