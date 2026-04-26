@@ -83,8 +83,9 @@ date() {
 
 # Mock sleep to avoid waiting
 sleep() { :; }
+log_step_time() { :; }
 
-export -f curl date sleep
+export -f curl date sleep log_step_time
 
 # --- TEST CASES ---
 

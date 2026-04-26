@@ -29,8 +29,18 @@ done
 # --- GLOBALS ---
 declare -A REPORT_BUFFER
 declare -a REPORT_ORDER
+declare -A STEP_TIMES
 
 # --- FUNCTIONS ---
+
+log_step_time() {
+    local step_name="$1"
+    local start_time="$2"
+    local end_time=$(date +%s)
+    local duration=$((end_time - start_time))
+    STEP_TIMES["$step_name"]=$duration
+    echo "⏱️  $step_name took ${duration}s"
+}
 
 add_to_buffer() {
     local title="$1"
@@ -124,9 +134,15 @@ summarize_with_links() {
 # --- MAIN EXECUTION ---
 
 main() {
-    echo "🚀 Starting Daily Summary Generation..."
+    local total_start=$(date +%s)
+    echo "🚀 Starting Daily Summary Generation (Parallel Mode)..."
+
+    # Create temporary work directory for parallel outputs
+    local WORK_DIR=$(mktemp -d)
+    trap "rm -rf '$WORK_DIR'" EXIT
 
     # 1. School Menu
+    local step_start=$(date +%s)
     DAY_OF_WEEK=$(date +%u) # 1=Mon, 7=Sun
     if [[ "$DAY_OF_WEEK" -lt 6 ]]; then
         TODAY_DATE_API=$(date +%Y-%m-%d)
@@ -148,31 +164,74 @@ main() {
                 fi
             fi
         fi
-    else
-        echo "📅 Weekend: Skipping School Menu."
     fi
+    log_step_time "School Menu" $step_start
 
     # 2. Weather & Allergy
+    step_start=$(date +%s)
     WEATHER_RAW=$(curl -s "wttr.in/$USER_ZIP_CODE?format=%l:+%C+%t\nFeels+like:+%f\nWind:+%w")
-    POLLEN_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<title>).*?(?=</title>)' | sed '1d' | head -n 1)
-    ALLERGENS_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<description>).*?(?=</description>)' | sed '1d' | head -n 1 | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&[^;]*;//g' | cut -d'.' -f1-2)
+    POLLEN_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<title>).*?(?=</title>)' | sed 1d | head -n 1)
+    ALLERGENS_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<description>).*?(?=</description>)' | sed 1d | head -n 1 | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&[^;]*;//g' | cut -d'.' -f1-2)
     add_to_buffer "☀️ Weather & Allergy - $USER_ZIP_CODE" "$WEATHER_RAW\n\n<b>🤧 Allergy:</b> $POLLEN_RAW\n$ALLERGENS_RAW."
+    log_step_time "Weather & Allergy" $step_start
 
-    # 3. News Sections
-    # Explicit order for news
+    # 3. News Sections (Parallel)
     NEWS_TITLES=("🇺🇸 US News" "🌐 Global News" "📈 Market Update")
     NEWS_URLS=("$URL_US_NEWS" "$URL_GLOBAL_NEWS" "$URL_MARKET_NEWS")
 
+    echo "📡 Fetching and summarizing news in parallel..."
     for i in "${!NEWS_TITLES[@]}"; do
-        DATA=$(fetch_rss_data "${NEWS_URLS[$i]}")
-        SUMMARY=$(summarize_with_links "$DATA" "false")
-        add_to_buffer "${NEWS_TITLES[$i]}" "$SUMMARY"
+        (
+            local start=$(date +%s)
+            DATA=$(fetch_rss_data "${NEWS_URLS[$i]}")
+            SUMMARY=$(summarize_with_links "$DATA" "false")
+            echo "$SUMMARY" > "$WORK_DIR/news_$i.txt"
+            local end=$(date +%s)
+            echo "News: ${NEWS_TITLES[$i]}|$((end - start))" >> "$WORK_DIR/timing.log"
+        ) &
     done
 
-    # 4. S&P 500 Deep-Dive
-    SP_DATA=$(fetch_rss_data "$URL_SP500")
-    SP_SUMMARY=$(summarize_with_links "$SP_DATA" "true")
-    add_to_buffer "📊 S&P 500 Deep-Dive" "$SP_SUMMARY"
+    # 4. S&P 500 Deep-Dive (Parallel)
+    (
+        local start=$(date +%s)
+        SP_DATA=$(fetch_rss_data "$URL_SP500")
+        SP_SUMMARY=$(summarize_with_links "$SP_DATA" "true")
+        echo "$SP_SUMMARY" > "$WORK_DIR/sp500.txt"
+        local end=$(date +%s)
+        echo "S&P 500|$((end - start))" >> "$WORK_DIR/timing.log"
+    ) &
+
+    # Wait for all background AI tasks
+    echo "⏳ Waiting for AI summaries to complete..."
+    wait
+
+    # Reassemble news in the correct order
+    for i in "${!NEWS_TITLES[@]}"; do
+        if [[ -f "$WORK_DIR/news_$i.txt" ]]; then
+            add_to_buffer "${NEWS_TITLES[$i]}" "$(cat "$WORK_DIR/news_$i.txt")"
+        fi
+    done
+
+    # Reassemble S&P 500
+    if [[ -f "$WORK_DIR/sp500.txt" ]]; then
+        add_to_buffer "📊 S&P 500 Deep-Dive" "$(cat "$WORK_DIR/sp500.txt")"
+    fi
+
+    # Load timings from parallel tasks
+    while IFS='|' read -r step duration; do
+        STEP_TIMES["$step"]=$duration
+    done < "$WORK_DIR/timing.log"
+
+    # --- PERFORMANCE SUMMARY ---
+    local total_end=$(date +%s)
+    local total_duration=$((total_end - total_start))
+    echo "--------------------------------"
+    echo "🏁 Generation Complete in ${total_duration}s"
+    # Order for reporting times
+    for step in "School Menu" "Weather & Allergy" "News: 🇺🇸 US News" "News: 🌐 Global News" "News: 📈 Market Update" "S&P 500"; do
+        printf "%-25s: %ss\n" "$step" "${STEP_TIMES[$step]}"
+    done
+    echo "--------------------------------"
 
     # --- FLUSH ---
     flush_buffer
