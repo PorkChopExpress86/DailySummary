@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Weekly Daily Summary Test Suite and Report
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /home/specter/scripts/DailySummary/run_tests_and_report.sh
+WorkingDirectory=/home/specter/scripts/DailySummary
+
+[Install]
+WantedBy=default.target

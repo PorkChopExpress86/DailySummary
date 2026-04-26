@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Weekly Daily Summary Test Suite at 2 PM on Sundays
+
+[Timer]
+OnCalendar=Sun *-*-* 14:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
