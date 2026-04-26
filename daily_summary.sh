@@ -53,10 +53,14 @@ send_telegram() {
 }
 
 flush_buffer() {
-    echo "⏰ Waiting until 06:00 AM to send reports..."
-    while [[ $(date +%H%M) -lt 0600 ]]; do
-        sleep 30
-    done
+    if [[ "$FORCE_FLUSH" == "true" ]]; then
+        echo "⚡ Force Flush enabled: Sending reports immediately..."
+    else
+        echo "⏰ Waiting until 06:00 AM to send reports..."
+        while [[ $(date +%H%M) -lt 0600 ]]; do
+            sleep 30
+        done
+    fi
 
     echo "📤 Sending all reports in order..."
     for title in "${REPORT_ORDER[@]}"; do
