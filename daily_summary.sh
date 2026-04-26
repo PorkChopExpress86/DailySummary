@@ -119,57 +119,63 @@ summarize_with_links() {
 
 # --- MAIN EXECUTION ---
 
-echo "🚀 Starting Daily Summary Generation..."
+main() {
+    echo "🚀 Starting Daily Summary Generation..."
 
-# 1. School Menu
-DAY_OF_WEEK=$(date +%u) # 1=Mon, 7=Sun
-if [[ "$DAY_OF_WEEK" -lt 6 ]]; then
-    TODAY_DATE_API=$(date +%Y-%m-%d)
-    TODAY_DATE_KEY=$(date +%-m/%-d/%Y)
-    DISPLAY_DATE=$(date +"%A, %B %d, %Y")
+    # 1. School Menu
+    DAY_OF_WEEK=$(date +%u) # 1=Mon, 7=Sun
+    if [[ "$DAY_OF_WEEK" -lt 6 ]]; then
+        TODAY_DATE_API=$(date +%Y-%m-%d)
+        TODAY_DATE_KEY=$(date +%-m/%-d/%Y)
+        DISPLAY_DATE=$(date +"%A, %B %d, %Y")
 
-    URL="https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitems?SchoolId=$SCHOOL_CAFE_ID&ServingDate=$TODAY_DATE_API&ServingLine=$SCHOOL_SERVING_LINE&MealType=$SCHOOL_MEAL_TYPE"
-    MENU_JSON=$(curl -s "$URL" -H "Accept: application/json")
+        URL="https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitems?SchoolId=$SCHOOL_CAFE_ID&ServingDate=$TODAY_DATE_API&ServingLine=$SCHOOL_SERVING_LINE&MealType=$SCHOOL_MEAL_TYPE"
+        MENU_JSON=$(curl -s "$URL" -H "Accept: application/json")
 
-    if [[ $? -eq 0 && -n "$MENU_JSON" && "$MENU_JSON" != "null" ]]; then
-        HAS_MENU=$(echo "$MENU_JSON" | jq -r "has(\"$TODAY_DATE_KEY\")")
-        if [[ "$HAS_MENU" == "true" ]]; then
-            RAW_CONTENT=$(echo "$MENU_JSON" | jq -r ".\"$TODAY_DATE_KEY\" | to_entries | map(\"|#|\" + .key + \"|@|:\n\" + ([.value[] | \"- \" + .MenuItemDescription] | join(\"\n\"))) | join(\"\n\n\")")
-            PROPER_CONTENT=$(echo "$RAW_CONTENT" | tr '[:upper:]' '[:lower:]' | sed -e 's/\b\(.\)/\u\1/g')
-            
-            if [[ -n "$PROPER_CONTENT" ]] && ! echo "$PROPER_CONTENT" | grep -qi "not published"; then
-                MENU_CONTENT=$(echo "$PROPER_CONTENT" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' | sed 's/|#|/<b>/g; s/|@|/<\/b>/g')
-                add_to_buffer "🍴 School Lunch Menu ($DISPLAY_DATE)" "$MENU_CONTENT"
+        if [[ $? -eq 0 && -n "$MENU_JSON" && "$MENU_JSON" != "null" ]]; then
+            HAS_MENU=$(echo "$MENU_JSON" | jq -r "has(\"$TODAY_DATE_KEY\")")
+            if [[ "$HAS_MENU" == "true" ]]; then
+                RAW_CONTENT=$(echo "$MENU_JSON" | jq -r ".\"$TODAY_DATE_KEY\" | to_entries | map(\"|#|\" + .key + \"|@|:\n\" + ([.value[] | \"- \" + .MenuItemDescription] | join(\"\n\"))) | join(\"\n\n\")")
+                PROPER_CONTENT=$(echo "$RAW_CONTENT" | tr '[:upper:]' '[:lower:]' | sed -e 's/\b\(.\)/\u\1/g')
+                
+                if [[ -n "$PROPER_CONTENT" ]] && ! echo "$PROPER_CONTENT" | grep -qi "not published"; then
+                    MENU_CONTENT=$(echo "$PROPER_CONTENT" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' | sed 's/|#|/<b>/g; s/|@|/<\/b>/g')
+                    add_to_buffer "🍴 School Lunch Menu ($DISPLAY_DATE)" "$MENU_CONTENT"
+                fi
             fi
         fi
+    else
+        echo "📅 Weekend: Skipping School Menu."
     fi
-else
-    echo "📅 Weekend: Skipping School Menu."
+
+    # 2. Weather & Allergy
+    WEATHER_RAW=$(curl -s "wttr.in/$USER_ZIP_CODE?format=%l:+%C+%t\nFeels+like:+%f\nWind:+%w")
+    POLLEN_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<title>).*?(?=</title>)' | sed '1d' | head -n 1)
+    ALLERGENS_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<description>).*?(?=</description>)' | sed '1d' | head -n 1 | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&[^;]*;//g' | cut -d'.' -f1-2)
+    add_to_buffer "☀️ Weather & Allergy - $USER_ZIP_CODE" "$WEATHER_RAW\n\n<b>🤧 Allergy:</b> $POLLEN_RAW\n$ALLERGENS_RAW."
+
+    # 3. News Sections
+    # Explicit order for news
+    NEWS_TITLES=("🇺🇸 US News" "🌐 Global News" "📈 Market Update")
+    NEWS_URLS=("$URL_US_NEWS" "$URL_GLOBAL_NEWS" "$URL_MARKET_NEWS")
+
+    for i in "${!NEWS_TITLES[@]}"; do
+        DATA=$(fetch_rss_data "${NEWS_URLS[$i]}")
+        SUMMARY=$(summarize_with_links "$DATA" "false")
+        add_to_buffer "${NEWS_TITLES[$i]}" "$SUMMARY"
+    done
+
+    # 4. S&P 500 Deep-Dive
+    SP_DATA=$(fetch_rss_data "$URL_SP500")
+    SP_SUMMARY=$(summarize_with_links "$SP_DATA" "true")
+    add_to_buffer "📊 S&P 500 Deep-Dive" "$SP_SUMMARY"
+
+    # --- FLUSH ---
+    flush_buffer
+
+    echo "🏁 Done."
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main
 fi
-
-# 2. Weather & Allergy
-WEATHER_RAW=$(curl -s "wttr.in/$USER_ZIP_CODE?format=%l:+%C+%t\nFeels+like:+%f\nWind:+%w")
-POLLEN_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<title>).*?(?=</title>)' | sed '1d' | head -n 1)
-ALLERGENS_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<description>).*?(?=</description>)' | sed '1d' | head -n 1 | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&[^;]*;//g' | cut -d'.' -f1-2)
-add_to_buffer "☀️ Weather & Allergy - $USER_ZIP_CODE" "$WEATHER_RAW\n\n<b>🤧 Allergy:</b> $POLLEN_RAW\n$ALLERGENS_RAW."
-
-# 3. News Sections
-# Explicit order for news
-NEWS_TITLES=("🇺🇸 US News" "🌐 Global News" "📈 Market Update")
-NEWS_URLS=("$URL_US_NEWS" "$URL_GLOBAL_NEWS" "$URL_MARKET_NEWS")
-
-for i in "${!NEWS_TITLES[@]}"; do
-    DATA=$(fetch_rss_data "${NEWS_URLS[$i]}")
-    SUMMARY=$(summarize_with_links "$DATA" "false")
-    add_to_buffer "${NEWS_TITLES[$i]}" "$SUMMARY"
-done
-
-# 4. S&P 500 Deep-Dive
-SP_DATA=$(fetch_rss_data "$URL_SP500")
-SP_SUMMARY=$(summarize_with_links "$SP_DATA" "true")
-add_to_buffer "📊 S&P 500 Deep-Dive" "$SP_SUMMARY"
-
-# --- FLUSH ---
-flush_buffer
-
-echo "🏁 Done."

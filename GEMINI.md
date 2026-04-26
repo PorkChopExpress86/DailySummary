@@ -23,10 +23,11 @@
 - `daily_summary.sh`: Main orchestration logic.
 - `.env`: **CRITICAL** - Stores `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SCHOOL_CAFE_ID`, and `USER_ZIP_CODE`.
 - `daily-summary.service`: Systemd service definition.
-- `daily-summary.timer`: Triggers at 5:45 AM daily.
+- `daily-summary.timer`: Triggers at 5:30 AM daily (Delivers at 6:00 AM).
 
 ## 🚀 Workflow & Commands
-- **Test Logic:** `./daily_summary.sh` (Ensure Ollama is running).
+- **Test Logic:** `./tests/test_daily_summary.sh` (Mocks all external APIs).
+- **Run Manually:** `./daily_summary.sh` (Ensure Ollama is running).
 - **Check Logs:** `journalctl --user -u daily-summary.service -f`
 - **Update Schedule:** `systemctl --user daemon-reload && systemctl --user restart daily-summary.timer`
 - **Validate .env:** `ls -la .env` (Ensure permissions are restrictive).

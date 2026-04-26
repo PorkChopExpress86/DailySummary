@@ -1,0 +1,14 @@
+<rss version="2.0">
+<channel>
+    <item>
+        <title>Test News Title 1</title>
+        <link>https://example.com/test1</link>
+        <description><![CDATA[This is a test description with <p>HTML</p> tags.]]></description>
+    </item>
+    <item>
+        <title>Test News Title 2</title>
+        <link>https://example.com/test2</link>
+        <description>Simple description for test 2.</description>
+    </item>
+</channel>
+</rss>

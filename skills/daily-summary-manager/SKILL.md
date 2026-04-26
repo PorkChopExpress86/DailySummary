@@ -12,8 +12,8 @@ This skill provides procedural knowledge for maintaining the `daily_summary.sh` 
 ### 1. Adding a New News Category
 When adding a new RSS feed:
 - **Location:** Update the `FEEDS` associative array in `daily_summary.sh`.
-- **Logic Check:** Most RSS feeds use standard `<item>` tags. If the feed uses `<entry>` (Atom), you must update the `fetch_rss_data` function or create a variant.
-- **Verification:** Run `./daily_summary.sh` and check the Telegram output for the new header.
+- **Logic Check:** Most RSS feeds use standard `<item>` tags.
+- **Verification:** Run `./tests/test_daily_summary.sh` to ensure parsing logic holds, then run `./daily_summary.sh` for a live test.
 
 ### 2. Debugging API Failures
 - **SchoolCafe:** The API is sensitive to `SchoolId` and `ServingDate`. If the menu is missing, manually test with:
