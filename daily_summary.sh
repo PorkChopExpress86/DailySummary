@@ -26,7 +26,18 @@ for cmd in curl jq ollama; do
     fi
 done
 
+# --- GLOBALS ---
+declare -A REPORT_BUFFER
+declare -a REPORT_ORDER
+
 # --- FUNCTIONS ---
+
+add_to_buffer() {
+    local title="$1"
+    local content="$2"
+    REPORT_BUFFER["$title"]="$content"
+    REPORT_ORDER+=("$title")
+}
 
 send_telegram() {
     local header="$1"
@@ -39,6 +50,19 @@ send_telegram() {
         --data-urlencode "text=$message" \
         -d "parse_mode=HTML" \
         -d "disable_web_page_preview=true" > /dev/null
+}
+
+flush_buffer() {
+    echo "⏰ Waiting until 06:00 AM to send reports..."
+    while [[ $(date +%H%M) -lt 0600 ]]; do
+        sleep 30
+    done
+
+    echo "📤 Sending all reports in order..."
+    for title in "${REPORT_ORDER[@]}"; do
+        send_telegram "$title" "${REPORT_BUFFER[$title]}"
+        sleep 2 # Small delay between messages to ensure order and avoid rate limits
+    done
 }
 
 fetch_rss_data() {
@@ -69,7 +93,7 @@ summarize_with_links() {
 
     CRITICAL RULES:
     1. Output ONLY the 5 bullet points. 
-    2. DO NOT include intro text, 'Here is the summary', or concluding remarks.
+    2. DO NOT include intro text, '\''Here is the summary'\'', or concluding remarks.
     3. Use ONLY <b> and <a> tags.
     4. Ensure all HTML tags are properly closed.
     5. No Markdown, no hashtags, no thought blocks.
@@ -77,7 +101,7 @@ summarize_with_links() {
     Items:\n$data"
 
     if [[ "$is_sp500" == "true" ]]; then
-        prompt="$prompt\n\nAfter the 5 bullets, add a section '<b>Market Outlook:</b>' followed by a brief prediction (Up/Down/Sideways) and reasoning."
+        prompt="$prompt\n\nAfter the 5 bullets, add a section '\''<b>Market Outlook:</b>'\'' followed by a brief prediction (Up/Down/Sideways) and reasoning."
     fi
 
     local payload
@@ -86,8 +110,6 @@ summarize_with_links() {
     local response
     response=$(curl -s http://localhost:11434/api/generate -d "$payload" | jq -r '.response' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
     
-    # Post-processing to ensure HTML safety and remove any stray thinking blocks
-    # Uses perl for multi-line thought block removal and sed for bolding
     echo "$response" | \
         perl -0777 -pe 's/<thought>.*?<\/thought>//gs' | \
         sed -E 's/\*\*([^*]+)\*\*/<b>\1<\/b>/g' | \
@@ -97,7 +119,7 @@ summarize_with_links() {
 
 # --- MAIN EXECUTION ---
 
-echo "🚀 Starting Daily Summary..."
+echo "🚀 Starting Daily Summary Generation..."
 
 # 1. School Menu
 DAY_OF_WEEK=$(date +%u) # 1=Mon, 7=Sun
@@ -115,10 +137,9 @@ if [[ "$DAY_OF_WEEK" -lt 6 ]]; then
             RAW_CONTENT=$(echo "$MENU_JSON" | jq -r ".\"$TODAY_DATE_KEY\" | to_entries | map(\"|#|\" + .key + \"|@|:\n\" + ([.value[] | \"- \" + .MenuItemDescription] | join(\"\n\"))) | join(\"\n\n\")")
             PROPER_CONTENT=$(echo "$RAW_CONTENT" | tr '[:upper:]' '[:lower:]' | sed -e 's/\b\(.\)/\u\1/g')
             
-            # Skip if menu is not published or empty
             if [[ -n "$PROPER_CONTENT" ]] && ! echo "$PROPER_CONTENT" | grep -qi "not published"; then
                 MENU_CONTENT=$(echo "$PROPER_CONTENT" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' | sed 's/|#|/<b>/g; s/|@|/<\/b>/g')
-                send_telegram "🍴 School Lunch Menu ($DISPLAY_DATE)" "$MENU_CONTENT"
+                add_to_buffer "🍴 School Lunch Menu ($DISPLAY_DATE)" "$MENU_CONTENT"
             fi
         fi
     fi
@@ -130,19 +151,25 @@ fi
 WEATHER_RAW=$(curl -s "wttr.in/$USER_ZIP_CODE?format=%l:+%C+%t\nFeels+like:+%f\nWind:+%w")
 POLLEN_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<title>).*?(?=</title>)' | sed '1d' | head -n 1)
 ALLERGENS_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<description>).*?(?=</description>)' | sed '1d' | head -n 1 | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&[^;]*;//g' | cut -d'.' -f1-2)
-send_telegram "☀️ Weather & Allergy - $USER_ZIP_CODE" "$WEATHER_RAW\n\n<b>🤧 Allergy:</b> $POLLEN_RAW\n$ALLERGENS_RAW."
+add_to_buffer "☀️ Weather & Allergy - $USER_ZIP_CODE" "$WEATHER_RAW\n\n<b>🤧 Allergy:</b> $POLLEN_RAW\n$ALLERGENS_RAW."
 
 # 3. News Sections
-declare -A FEEDS=( ["🇺🇸 US News"]="$URL_US_NEWS" ["🌐 Global News"]="$URL_GLOBAL_NEWS" ["📈 Market Update"]="$URL_MARKET_NEWS" )
-for title in "${!FEEDS[@]}"; do
-    DATA=$(fetch_rss_data "${FEEDS[$title]}")
+# Explicit order for news
+NEWS_TITLES=("🇺🇸 US News" "🌐 Global News" "📈 Market Update")
+NEWS_URLS=("$URL_US_NEWS" "$URL_GLOBAL_NEWS" "$URL_MARKET_NEWS")
+
+for i in "${!NEWS_TITLES[@]}"; do
+    DATA=$(fetch_rss_data "${NEWS_URLS[$i]}")
     SUMMARY=$(summarize_with_links "$DATA" "false")
-    send_telegram "$title" "$SUMMARY"
+    add_to_buffer "${NEWS_TITLES[$i]}" "$SUMMARY"
 done
 
 # 4. S&P 500 Deep-Dive
 SP_DATA=$(fetch_rss_data "$URL_SP500")
 SP_SUMMARY=$(summarize_with_links "$SP_DATA" "true")
-send_telegram "📊 S&P 500 Deep-Dive" "$SP_SUMMARY"
+add_to_buffer "📊 S&P 500 Deep-Dive" "$SP_SUMMARY"
+
+# --- FLUSH ---
+flush_buffer
 
 echo "🏁 Done."
