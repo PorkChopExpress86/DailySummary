@@ -1,5 +1,5 @@
 [Unit]
-Description=Run Daily News and Weather Summary at 5:30 AM
+Description=Run Daily News and Weather Summary at 5:30 AM for 5:45 AM delivery
 
 [Timer]
 OnCalendar=*-*-* 05:30:00

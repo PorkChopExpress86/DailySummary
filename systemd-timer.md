@@ -1,0 +1,47 @@
+# Daily Summary systemd timer
+
+This project is intended to run the Daily Summary generation at `5:30 AM` every day and send the Telegram messages at `5:45 AM`.
+
+## Intended behavior
+
+- `daily-summary.timer` should trigger `daily-summary.service` at `05:30:00` local time every day.
+- `daily-summary.service` should run `daily_summary.sh`.
+- `daily_summary.sh` should generate the report immediately after the timer starts it.
+- If `FORCE_FLUSH` is not set to `true`, the script should wait to send messages until `05:45 AM`.
+- Telegram delivery should happen at `05:45 AM`, assuming generation finishes before that time.
+
+## Expected timer configuration
+
+The timer unit should effectively be:
+
+```ini
+[Unit]
+Description=Run Daily News and Weather Summary at 5:30 AM for 5:45 AM delivery
+
+[Timer]
+OnCalendar=*-*-* 05:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+## Expected script send gate
+
+The send gate in `daily_summary.sh` should wait until `0545` when `FORCE_FLUSH` is not enabled.
+
+## After updating systemd units
+
+Reload and restart the user timer:
+
+```bash
+systemctl --user daemon-reload
+systemctl --user restart daily-summary.timer
+```
+
+Verify the schedule:
+
+```bash
+systemctl --user status daily-summary.timer
+systemctl --user list-timers daily-summary.timer
+```

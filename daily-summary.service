@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily News and Weather Summary
+Description=Run Daily News and Weather Summary at 5:30 AM for 5:45 AM delivery
 Wants=network-online.target
 After=network-online.target
 
