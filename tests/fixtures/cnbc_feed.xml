@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>CNBC Test Feed</title>
+    <link>https://www.cnbc.com/test</link>
+    <description>Test feed</description>
+    <item>
+      <link>https://www.cnbc.com/2026/05/06/iran-story.html</link>
+      <guid isPermaLink="false">1</guid>
+      <title>Trump says Iran will be bombed if they do not agree to a peace deal</title>
+      <description><![CDATA[Washington expects a response from Tehran within 48 hours.]]></description>
+    </item>
+    <item>
+      <link>https://www.cnbc.com/2026/05/06/nvidia-story.html</link>
+      <guid isPermaLink="false">2</guid>
+      <title>Nvidia and Corning strike major optical fiber deal for AI</title>
+      <description><![CDATA[Corning is opening new manufacturing plants dedicated to optical technologies.]]></description>
+    </item>
+  </channel>
+</rss>
