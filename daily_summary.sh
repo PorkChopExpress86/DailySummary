@@ -1,15 +1,19 @@
 #!/bin/bash
 
 # --- CONFIGURATION ---
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="$SCRIPT_DIR/.env"
 
-if [[ -f "$ENV_FILE" ]]; then
-    source "$ENV_FILE"
-else
-    echo "❌ Error: .env file not found at $ENV_FILE"
-    exit 1
-fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Source environment loader and validation
+source "$SCRIPT_DIR/lib/env.sh"
+load_env
+validate_env
+
+# Source all core modules
+source "$SCRIPT_DIR/lib/telegram.sh"
+source "$SCRIPT_DIR/lib/rss.sh"
+source "$SCRIPT_DIR/lib/weather.sh"
+source "$SCRIPT_DIR/lib/schoolcafe.sh"
+source "$SCRIPT_DIR/lib/html_utils.sh"
 
 # News RSS Feeds
 NEWS_FEEDS_US="${NEWS_FEEDS_US:-https://feeds.npr.org/1001/rss.xml https://rss.nytimes.com/services/xml/rss/nyt/US.xml}"
@@ -24,6 +28,7 @@ OLLAMA_NUM_PREDICT="${OLLAMA_NUM_PREDICT:-160}"
 OLLAMA_TEMPERATURE="${OLLAMA_TEMPERATURE:-0.2}"
 OLLAMA_TOP_P="${OLLAMA_TOP_P:-0.8}"
 OLLAMA_TOP_K="${OLLAMA_TOP_K:-10}"
+OLLAMA_THINK="${OLLAMA_THINK:-true}"
 NEWS_STORY_LIMIT="${NEWS_STORY_LIMIT:-5}"
 
 # --- DEPENDENCY CHECK ---
@@ -209,6 +214,232 @@ format_weather_section() {
     printf '%s\n\n<b>🤧 Allergy:</b> %s\n%s.' "$weather_raw" "$pollen_raw" "$allergens_raw"
 }
 
+fetch_wttr_weather() {
+    local zip_code="$1"
+    curl -s "wttr.in/$zip_code?format=%l:+%C+%t\nFeels+like:+%f\nWind:+%w"
+}
+
+fetch_zip_coordinates() {
+    local zip_code="$1"
+    local geo_json lat lon
+
+    geo_json=$(curl -s "https://api.zippopotam.us/us/$zip_code")
+    lat=$(printf '%s' "$geo_json" | jq -r '.places[0].latitude // empty' 2>/dev/null)
+    lon=$(printf '%s' "$geo_json" | jq -r '.places[0].longitude // empty' 2>/dev/null)
+
+    if [[ -n "$lat" && -n "$lon" ]]; then
+        printf '%s,%s' "$lat" "$lon"
+    fi
+}
+
+fetch_weather_gov_forecast() {
+    local zip_code="$1"
+    local coords lat lon
+    local weather_user_agent points_json forecast_url forecast_json
+    local location_line line_one line_two
+
+    coords=$(fetch_zip_coordinates "$zip_code")
+    [[ -z "$coords" ]] && return 1
+
+    lat="${coords%%,*}"
+    lon="${coords##*,}"
+
+    weather_user_agent="${WEATHER_USER_AGENT:-DailySummary/1.0 (contact: local-script)}"
+    points_json=$(curl -s -A "$weather_user_agent" "https://api.weather.gov/points/$lat,$lon")
+    forecast_url=$(printf '%s' "$points_json" | jq -r '.properties.forecast // empty' 2>/dev/null)
+    [[ -z "$forecast_url" ]] && return 1
+
+    forecast_json=$(curl -s -A "$weather_user_agent" "$forecast_url")
+
+    location_line=$(printf '%s' "$points_json" | jq -r '(.properties.relativeLocation.properties.city // "") as $city | (.properties.relativeLocation.properties.state // "") as $state | if ($city != "" and $state != "") then ($city + ", " + $state) else "" end' 2>/dev/null)
+    [[ -n "$location_line" ]] && location_line="📍 $location_line"
+
+    line_one=$(printf '%s' "$forecast_json" | jq -r '.properties.periods[0] | "\(.name): \(.shortForecast), \(.temperature)°\(.temperatureUnit), Precip \(.probabilityOfPrecipitation.value // 0)%, Wind \(.windDirection) \(.windSpeed)"' 2>/dev/null)
+    line_two=$(printf '%s' "$forecast_json" | jq -r '.properties.periods[1] | "\(.name): \(.shortForecast), \(.temperature)°\(.temperatureUnit), Precip \(.probabilityOfPrecipitation.value // 0)%, Wind \(.windDirection) \(.windSpeed)"' 2>/dev/null)
+
+    if [[ -n "$line_one" && "$line_one" != "null" && -n "$line_two" && "$line_two" != "null" ]]; then
+        if [[ -n "$location_line" ]]; then
+            printf '%s\n%s\n%s' "$location_line" "$line_one" "$line_two"
+        else
+            printf '%s\n%s' "$line_one" "$line_two"
+        fi
+        return 0
+    fi
+
+    return 1
+}
+
+fetch_best_weather_report() {
+    local zip_code="$1"
+    local weather_raw
+
+    weather_raw=$(fetch_weather_gov_forecast "$zip_code")
+    if [[ -n "$weather_raw" ]]; then
+        printf '%s' "$weather_raw"
+        return 0
+    fi
+
+    weather_raw=$(fetch_wttr_weather "$zip_code")
+    printf '%s' "$weather_raw"
+}
+
+normalize_url_key() {
+    local url="$1"
+    local base query filtered_query key
+
+    [[ -z "$url" ]] && return 0
+
+    key="${url%%#*}"
+    key=$(printf '%s' "$key" | sed -E 's/[[:space:]]+$//')
+    base="${key%%\?*}"
+    query=""
+    [[ "$key" == *"?"* ]] && query="${key#*\?}"
+
+    base="${base,,}"
+    base=$(printf '%s' "$base" | sed -E 's#/$##')
+
+    if [[ -n "$query" ]]; then
+        filtered_query=$(printf '%s\n' "$query" | tr '&' '\n' | \
+            sed '/^\s*$/d' | \
+            grep -Evi '^(utm_[^=]*|at_[^=]*|fbclid|gclid|mc_[ce]id|igshid|cmpid|ocid|spm|rss|ref|source|partner|ns_[^=]*)=' | \
+            paste -sd'&' -)
+        if [[ -n "$filtered_query" ]]; then
+            printf '%s?%s' "$base" "$filtered_query"
+            return 0
+        fi
+    fi
+
+    printf '%s' "$base"
+}
+
+normalize_title_key() {
+    local title="$1"
+    printf '%s' "$title" | \
+        html_decode_basic | \
+        tr '[:upper:]' '[:lower:]' | \
+        sed -E 's/[^a-z0-9]+/ /g; s/^ +//; s/ +$//; s/ +/ /g'
+}
+
+extract_market_outlook_line() {
+    local summaries="$1"
+    printf '%s\n' "$summaries" | grep -i '^Market Outlook:' | tail -n 1
+}
+
+filter_summaries_for_kept_indexes() {
+    local summaries="$1"
+    local kept_indexes="$2"
+    local is_sp500="$3"
+    local line market_outlook_line idx
+    local output=""
+    local -a summary_lines=()
+    local -a keep_list=()
+
+    if [[ -n "$summaries" ]] && ! is_raw_url_block "$summaries"; then
+        while IFS= read -r line; do
+            line=$(printf '%s' "$line" | sed -E 's/^[[:space:]]*[-*0-9.)]+[[:space:]]*//')
+            [[ -z "$line" ]] && continue
+            [[ "$line" =~ ^[Mm]arket[[:space:]][Oo]utlook: ]] && continue
+            summary_lines+=("$line")
+        done <<< "$summaries"
+    fi
+
+    IFS=',' read -r -a keep_list <<< "$kept_indexes"
+    for idx in "${keep_list[@]}"; do
+        [[ -z "$idx" ]] && continue
+        [[ "$idx" =~ ^[0-9]+$ ]] || continue
+        if [[ -n "${summary_lines[$idx]}" ]]; then
+            output+="${summary_lines[$idx]}\n"
+        fi
+    done
+
+    if [[ "$is_sp500" == "true" ]]; then
+        market_outlook_line=$(extract_market_outlook_line "$summaries")
+        [[ -n "$market_outlook_line" ]] && output+="$market_outlook_line\n"
+    fi
+
+    printf '%b' "$output" | sed '/^[[:space:]]*$/N;/^\n$/D'
+}
+
+FILTER_LAST_REMOVED=0
+FILTER_LAST_KEPT_INDEXES=""
+FILTER_LAST_OUTPUT=""
+
+filter_records_with_seen_keys() {
+    local records="$1"
+    local seen_name="$2"
+    local title link desc url_key title_key duplicate
+    local removed=0 line_index=0
+    local output=""
+    local kept_indexes=""
+
+    local -n seen_ref="$seen_name"
+
+    while IFS=$'\t' read -r title link desc; do
+        [[ -z "$title$link$desc" ]] && continue
+        duplicate=0
+        url_key=$(normalize_url_key "$link")
+        title_key=$(normalize_title_key "$title")
+
+        if [[ -n "$url_key" && -n "${seen_ref["u:$url_key"]}" ]]; then
+            duplicate=1
+        fi
+        if [[ "$duplicate" -eq 0 && -n "$title_key" && -n "${seen_ref["t:$title_key"]}" ]]; then
+            duplicate=1
+        fi
+
+        if [[ "$duplicate" -eq 1 ]]; then
+            removed=$((removed + 1))
+            line_index=$((line_index + 1))
+            continue
+        fi
+
+        [[ -n "$url_key" ]] && seen_ref["u:$url_key"]=1
+        [[ -n "$title_key" ]] && seen_ref["t:$title_key"]=1
+
+        output+="${title}"$'\t'"${link}"$'\t'"${desc}"$'\n'
+        if [[ -n "$kept_indexes" ]]; then
+            kept_indexes+=",$line_index"
+        else
+            kept_indexes="$line_index"
+        fi
+        line_index=$((line_index + 1))
+    done <<< "$records"
+
+    FILTER_LAST_REMOVED=$removed
+    FILTER_LAST_KEPT_INDEXES="$kept_indexes"
+    FILTER_LAST_OUTPUT="$output"
+}
+
+apply_global_section_dedupe() {
+    local records_name="$1"
+    local summaries_name="$2"
+    local idx filtered_records filtered_summaries
+    local kept_indexes removed_total=0
+    local -a dedupe_priority=(1 0 2 3)
+    local -A seen_story_keys=()
+
+    local -n records_ref="$records_name"
+    local -n summaries_ref="$summaries_name"
+
+    for idx in "${dedupe_priority[@]}"; do
+        filter_records_with_seen_keys "${records_ref[$idx]}" seen_story_keys
+        filtered_records="$FILTER_LAST_OUTPUT"
+        kept_indexes="$FILTER_LAST_KEPT_INDEXES"
+        removed_total=$((removed_total + FILTER_LAST_REMOVED))
+
+        if [[ "$idx" -eq 3 ]]; then
+            filtered_summaries=$(filter_summaries_for_kept_indexes "${summaries_ref[$idx]}" "$kept_indexes" "true")
+        else
+            filtered_summaries=$(filter_summaries_for_kept_indexes "${summaries_ref[$idx]}" "$kept_indexes" "false")
+        fi
+
+        records_ref[$idx]="$filtered_records"
+        summaries_ref[$idx]="$filtered_summaries"
+    done
+
+    echo "🧹 Cross-section dedupe removed $removed_total duplicate item(s) using priority Global > US > Market > S&P 500."
+}
+
 fetch_rss_records() {
     local url="$1"
     local limit="${2:-$NEWS_STORY_LIMIT}"
@@ -271,10 +502,20 @@ fetch_section_records() {
 
 build_ollama_payload() {
     local prompt="$1"
+    local think_json
+
+    think_json=$(jq -cn --arg t "$OLLAMA_THINK" '
+        if (($t | ascii_downcase) == "true") then true
+        elif (($t | ascii_downcase) == "false") then false
+        elif ((["low", "medium", "high"] | index($t | ascii_downcase)) != null) then ($t | ascii_downcase)
+        else $t
+        end
+    ')
 
     jq -n \
         --arg model "$OLLAMA_MODEL_NAME" \
         --arg prompt "$prompt" \
+        --argjson think "$think_json" \
         --argjson num_ctx "$OLLAMA_NUM_CTX" \
         --argjson num_predict "$OLLAMA_NUM_PREDICT" \
         --argjson temperature "$OLLAMA_TEMPERATURE" \
@@ -283,6 +524,7 @@ build_ollama_payload() {
         '{
             model: $model,
             prompt: $prompt,
+            think: $think,
             stream: false,
             options: {
                 num_ctx: $num_ctx,
@@ -415,7 +657,7 @@ summarize_with_links() {
     fi
 
     local payload
-    payload=$(jq -n --arg model "$OLLAMA_MODEL_NAME" --arg prompt "$prompt" '{model: $model, prompt: $prompt, stream: false}')
+    payload=$(build_ollama_payload "$prompt")
     
     local response
     response=$(curl -s http://localhost:11434/api/generate -d "$payload" | jq -r '.response' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
@@ -464,7 +706,7 @@ main() {
 
     # 2. Weather & Allergy
     step_start=$(date +%s)
-    WEATHER_RAW=$(curl -s "wttr.in/$USER_ZIP_CODE?format=%l:+%C+%t\nFeels+like:+%f\nWind:+%w")
+    WEATHER_RAW=$(fetch_best_weather_report "$USER_ZIP_CODE")
     POLLEN_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<title>).*?(?=</title>)' | sed 1d | head -n 1)
     ALLERGENS_RAW=$(curl -s "$URL_POLLEN" | grep -oP '(?<=<description>).*?(?=</description>)' | sed 1d | head -n 1 | sed 's/<!\[CDATA\[//g; s/\]\]>//g; s/&[^;]*;//g' | cut -d. -f1-2)
     add_to_buffer "☀️ Weather & Allergy - $USER_ZIP_CODE" "$(format_weather_section "$WEATHER_RAW" "$POLLEN_RAW" "$ALLERGENS_RAW")"
@@ -473,6 +715,8 @@ main() {
     # 3. News Sections (Parallel)
     NEWS_TITLES=("🇺🇸 US News" "🌐 Global News" "📈 Market Update")
     NEWS_FEED_GROUPS=("$NEWS_FEEDS_US" "$NEWS_FEEDS_GLOBAL" "$NEWS_FEEDS_MARKET")
+    local -a SECTION_RECORDS=("" "" "" "")
+    local -a SECTION_SUMMARIES=("" "" "" "")
 
     echo "📡 Fetching and summarizing news in parallel..."
     for i in "${!NEWS_TITLES[@]}"; do
@@ -480,7 +724,8 @@ main() {
             local start=$(date +%s)
             RECORDS=$(fetch_section_records "${NEWS_FEED_GROUPS[$i]}" "$NEWS_STORY_LIMIT")
             SUMMARIES=$(summarize_records "$RECORDS" "false")
-            format_news_with_links "$RECORDS" "$SUMMARIES" "false" > "$WORK_DIR/news_$i.txt"
+            printf '%s\n' "$RECORDS" > "$WORK_DIR/news_${i}_records.tsv"
+            printf '%s\n' "$SUMMARIES" > "$WORK_DIR/news_${i}_summaries.txt"
             local end=$(date +%s)
             echo "News: ${NEWS_TITLES[$i]}|$((end - start))" >> "$WORK_DIR/timing.log"
         ) &
@@ -491,7 +736,8 @@ main() {
         local start=$(date +%s)
         SP_RECORDS=$(fetch_section_records "$NEWS_FEEDS_SP500" "$NEWS_STORY_LIMIT")
         SP_SUMMARIES=$(summarize_records "$SP_RECORDS" "true")
-        format_news_with_links "$SP_RECORDS" "$SP_SUMMARIES" "true" > "$WORK_DIR/sp500.txt"
+        printf '%s\n' "$SP_RECORDS" > "$WORK_DIR/sp500_records.tsv"
+        printf '%s\n' "$SP_SUMMARIES" > "$WORK_DIR/sp500_summaries.txt"
         local end=$(date +%s)
         echo "S&P 500|$((end - start))" >> "$WORK_DIR/timing.log"
     ) &
@@ -499,16 +745,27 @@ main() {
     echo "⏳ Waiting for AI summaries to complete..."
     wait
 
-    # Reassemble news in the correct order
+    # Load section data from parallel jobs
     for i in "${!NEWS_TITLES[@]}"; do
-        if [[ -f "$WORK_DIR/news_$i.txt" ]]; then
-            add_to_buffer "${NEWS_TITLES[$i]}" "$(cat "$WORK_DIR/news_$i.txt")"
+        [[ -f "$WORK_DIR/news_${i}_records.tsv" ]] && SECTION_RECORDS[$i]="$(cat "$WORK_DIR/news_${i}_records.tsv")"
+        [[ -f "$WORK_DIR/news_${i}_summaries.txt" ]] && SECTION_SUMMARIES[$i]="$(cat "$WORK_DIR/news_${i}_summaries.txt")"
+    done
+
+    [[ -f "$WORK_DIR/sp500_records.tsv" ]] && SECTION_RECORDS[3]="$(cat "$WORK_DIR/sp500_records.tsv")"
+    [[ -f "$WORK_DIR/sp500_summaries.txt" ]] && SECTION_SUMMARIES[3]="$(cat "$WORK_DIR/sp500_summaries.txt")"
+
+    # Apply strict global de-duplication across sections.
+    apply_global_section_dedupe SECTION_RECORDS SECTION_SUMMARIES
+
+    # Reassemble news in report order with deduplicated records.
+    for i in "${!NEWS_TITLES[@]}"; do
+        if [[ -n "${SECTION_RECORDS[$i]}" ]]; then
+            add_to_buffer "${NEWS_TITLES[$i]}" "$(format_news_with_links "${SECTION_RECORDS[$i]}" "${SECTION_SUMMARIES[$i]}" "false")"
         fi
     done
 
-    # Reassemble S&P 500
-    if [[ -f "$WORK_DIR/sp500.txt" ]]; then
-        add_to_buffer "📊 S&P 500 Deep-Dive" "$(cat "$WORK_DIR/sp500.txt")"
+    if [[ -n "${SECTION_RECORDS[3]}" ]]; then
+        add_to_buffer "📊 S&P 500 Deep-Dive" "$(format_news_with_links "${SECTION_RECORDS[3]}" "${SECTION_SUMMARIES[3]}" "true")"
     fi
 
     # Load timings
