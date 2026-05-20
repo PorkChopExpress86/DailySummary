@@ -1,0 +1,11 @@
+{
+  "properties": {
+    "forecast": "https://api.weather.gov/gridpoints/HGX/57,100/forecast",
+    "relativeLocation": {
+      "properties": {
+        "city": "Jersey Village",
+        "state": "TX"
+      }
+    }
+  }
+}

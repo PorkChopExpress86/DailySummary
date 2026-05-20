@@ -73,7 +73,7 @@ curl() {
     local capture_next_payload="false"
     local arg
     for arg in "$@"; do
-        if [[ "$arg" == http* ]]; then url="$arg"; fi
+        if [[ "$arg" == http* ]] || [[ "$arg" == wttr.in* ]]; then url="$arg"; fi
         if [[ "$capture_next_payload" == "true" ]]; then
             MOCK_OLLAMA_PAYLOAD="$arg"
             capture_next_payload="false"
@@ -88,6 +88,14 @@ curl() {
         cat "$FIXTURES/rss_feed_alt.xml"
     elif [[ "$url" == *"rss.xml"* ]] || [[ "$url" == *"feed-a.xml"* ]]; then
         cat "$FIXTURES/rss_feed.xml"
+    elif [[ "$url" == *"api.zippopotam.us/us/77040"* ]]; then
+        cat "$FIXTURES/zippopotam_77040.json"
+    elif [[ "$url" == *"api.weather.gov/points/29.8744,-95.5278"* ]]; then
+        cat "$FIXTURES/weather_gov_points_77040.json"
+    elif [[ "$url" == *"api.weather.gov/gridpoints/HGX/57,100/forecast"* ]]; then
+        cat "$FIXTURES/weather_gov_forecast_77040.json"
+    elif [[ "$url" == *"wttr.in"* ]]; then
+        printf 'Houston: Sunny +75°F\nFeels like: +77°F\nWind: ↘ 5mph\n'
     elif [[ "$url" == *"schoolcafe.com"* ]]; then
         cat "$FIXTURES/schoolcafe_menu.json"
     elif [[ "$url" == *"api/generate"* ]]; then
@@ -239,7 +247,7 @@ test_log_benchmark_to_json() {
 
 test_build_ollama_payload_uses_fast_ollama_options() {
     echo "--- Testing Ollama fast-mode payload ---"
-    local payload model num_ctx num_predict temperature top_p top_k
+    local payload model num_ctx num_predict temperature top_p top_k think
     payload=$(build_ollama_payload "test prompt")
 
     model=$(jq -r '.model' <<< "$payload")
@@ -248,13 +256,15 @@ test_build_ollama_payload_uses_fast_ollama_options() {
     temperature=$(jq -r '.options.temperature' <<< "$payload")
     top_p=$(jq -r '.options.top_p' <<< "$payload")
     top_k=$(jq -r '.options.top_k' <<< "$payload")
+    think=$(jq -r '.think' <<< "$payload")
 
     assert_equals "$OLLAMA_MODEL_NAME" "$model" "Payload uses configured model"
-    assert_equals "8192" "$num_ctx" "Fast mode lowers context size"
-    assert_equals "160" "$num_predict" "Fast mode lowers output cap"
-    assert_equals "0.2" "$temperature" "Fast mode lowers temperature"
-    assert_equals "0.8" "$top_p" "Fast mode lowers top_p"
-    assert_equals "10" "$top_k" "Fast mode lowers top_k"
+    assert_equals "$OLLAMA_NUM_CTX" "$num_ctx" "Payload uses configured context size"
+    assert_equals "$OLLAMA_NUM_PREDICT" "$num_predict" "Payload uses configured output cap"
+    assert_equals "$OLLAMA_TEMPERATURE" "$temperature" "Payload uses configured temperature"
+    assert_equals "$OLLAMA_TOP_P" "$top_p" "Payload uses configured top_p"
+    assert_equals "$OLLAMA_TOP_K" "$top_k" "Payload uses configured top_k"
+    assert_equals "true" "$think" "Payload enables thinking by default"
 }
 
 test_buffer_order() {
@@ -290,6 +300,62 @@ test_weather_section_uses_real_newlines() {
     assert_contains $'Houston: Sunny 75F\n\n<b>🤧 Allergy:</b> Oak: High\nGrass and ragweed are elevated.' "$weather_content" "Weather section uses real newlines"
 }
 
+test_fetch_weather_gov_forecast_uses_zip_77040() {
+    echo "--- Testing Weather.gov forecast from ZIP ---"
+    local output
+    output=$(fetch_weather_gov_forecast "77040")
+
+    assert_contains "📍 Jersey Village, TX" "$output" "Weather.gov report includes resolved location"
+    assert_contains "Tonight: Chance Showers And Thunderstorms, 73°F, Precip 30%, Wind E 5 mph" "$output" "Weather.gov first period formatted"
+    assert_contains "Thursday: Showers And Thunderstorms Likely, 82°F, Precip 70%, Wind E 5 to 10 mph" "$output" "Weather.gov second period formatted"
+}
+
+test_fetch_best_weather_report_falls_back_to_wttr() {
+    echo "--- Testing weather fallback chain ---"
+    local output
+    output=$(fetch_best_weather_report "99999")
+
+    assert_contains "Houston: Sunny +75°F" "$output" "Fallback uses wttr when ZIP geocoding fails"
+}
+
+test_normalize_url_key_strips_tracking_params() {
+    echo "--- Testing canonical URL key normalization ---"
+    local key
+    key=$(normalize_url_key "https://Example.com/news/story/?utm_source=rss&at_medium=RSS&id=123#fragment")
+
+    assert_equals "https://example.com/news/story?id=123" "$key" "Tracking params and fragments removed, stable params preserved"
+}
+
+test_apply_global_section_dedupe_respects_priority() {
+    echo "--- Testing global cross-section dedupe priority ---"
+    local -a records=("" "" "" "")
+    local -a summaries=("" "" "" "")
+
+    records[0]=$'Shared Story\thttps://example.com/same-story?utm_source=rss\tUS duplicate desc\nUS Unique\thttps://example.com/us-unique\tUS unique desc'
+    records[1]=$'Shared Story\thttps://example.com/same-story?at_medium=RSS\tGlobal duplicate desc\nGlobal Unique\thttps://example.com/global-unique\tGlobal unique desc'
+    records[2]=$'Same Headline Syndicated\thttps://market.example.com/story-1\tMarket dup-by-title desc\nMarket Unique\thttps://market.example.com/unique\tMarket unique desc'
+    records[3]=$'Same Headline Syndicated\thttps://another.example.com/story-1\tSP dup-by-title desc\nSP Unique\thttps://sp.example.com/unique\tSP unique desc'
+
+    summaries[0]=$'US duplicate summary\nUS unique summary'
+    summaries[1]=$'Global duplicate summary\nGlobal unique summary'
+    summaries[2]=$'Market duplicate-by-title summary\nMarket unique summary'
+    summaries[3]=$'SP duplicate-by-title summary\nSP unique summary\nMarket Outlook: Stay selective.'
+
+    apply_global_section_dedupe records summaries > /dev/null
+
+    assert_not_contains $'Shared Story\thttps://example.com/same-story?utm_source=rss' "${records[0]}" "US duplicate removed when Global has priority"
+    assert_contains $'US Unique\thttps://example.com/us-unique' "${records[0]}" "US unique story kept"
+    assert_contains $'Shared Story\thttps://example.com/same-story?at_medium=RSS' "${records[1]}" "Global keeps shared story"
+
+    assert_not_contains $'Same Headline Syndicated\thttps://another.example.com/story-1' "${records[3]}" "S&P duplicate-by-title removed after Market keeps it"
+    assert_contains $'SP Unique\thttps://sp.example.com/unique' "${records[3]}" "S&P unique story kept"
+
+    assert_equals "US unique summary" "${summaries[0]}" "US summaries re-aligned after duplicate removal"
+    assert_not_contains "SP duplicate-by-title summary" "${summaries[3]}" "S&P dropped summary for removed duplicate"
+    assert_contains "SP unique summary" "${summaries[3]}" "S&P keeps summary for retained story"
+    assert_contains "Market Outlook: Stay selective." "${summaries[3]}" "S&P market outlook preserved"
+}
+
 # --- RUN TESTS ---
 
 test_fetch_rss
@@ -303,6 +369,10 @@ test_log_benchmark_to_json
 test_build_ollama_payload_uses_fast_ollama_options
 test_buffer_order
 test_weather_section_uses_real_newlines
+test_fetch_weather_gov_forecast_uses_zip_77040
+test_fetch_best_weather_report_falls_back_to_wttr
+test_normalize_url_key_strips_tracking_params
+test_apply_global_section_dedupe_respects_priority
 
 echo "--------------------------------"
 echo "Tests Completed: $((PASS_COUNT + FAIL_COUNT))"

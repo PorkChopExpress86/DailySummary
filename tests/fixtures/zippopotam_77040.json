@@ -1,0 +1,14 @@
+{
+  "post code": "77040",
+  "country": "United States",
+  "country abbreviation": "US",
+  "places": [
+    {
+      "place name": "Houston",
+      "longitude": "-95.5278",
+      "latitude": "29.8744",
+      "state": "Texas",
+      "state abbreviation": "TX"
+    }
+  ]
+}

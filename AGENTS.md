@@ -1,0 +1,49 @@
+# AGENTS.md
+
+This repository is a Bash automation project that builds and sends a daily Telegram briefing using RSS sources, SchoolCafe, weather/pollen data, and Ollama summaries.
+
+## Fast start for agents
+
+- Run tests: `./tests/test_daily_summary.sh`
+- Run main script manually: `./daily_summary.sh`
+- Run weekly test + Telegram report wrapper: `./run_tests_and_report.sh`
+
+## Required runtime configuration
+
+- `.env` at repo root is required by `daily_summary.sh` and `run_tests_and_report.sh`.
+- Common required variables include:
+  - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+  - `OLLAMA_MODEL_NAME`
+  - `SCHOOL_CAFE_ID`, `SCHOOL_SERVING_LINE`, `SCHOOL_MEAL_TYPE`
+  - `USER_ZIP_CODE`
+- Never print or commit secrets from `.env`.
+
+## Project map
+
+- `daily_summary.sh` — primary orchestration and core functions.
+- `tests/test_daily_summary.sh` — Bash test harness with mocked `curl/date/sleep`.
+- `run_tests_and_report.sh` — runs tests, summarizes output via Ollama, sends Telegram report.
+- `daily-summary.service` / `daily-summary.timer` — user-systemd units in repo.
+- `history.json` — generated log/benchmark history.
+
+## Code conventions to preserve
+
+- Keep Bash style consistent: `[[ ... ]]`, `$(...)`, quote variable expansions.
+- Prefer `local` variables inside functions.
+- Use `jq` for JSON construction/parsing.
+- Preserve Telegram HTML safety behavior (`escape_html_text`, sanitization paths).
+- Keep deterministic section ordering through `REPORT_ORDER` and `add_to_buffer`.
+
+## Operational gotchas
+
+- Script waits until `05:45` in `flush_buffer` unless `FORCE_FLUSH=true`.
+- Timer/service behavior should stay aligned with docs and installed user units.
+- Tests mock external integrations; avoid adding test logic that depends on live network.
+
+## Reference docs (link, don’t duplicate)
+
+- Runtime and architecture notes: [`GEMINI.md`](./GEMINI.md)
+- Timer behavior: [`systemd-timer.md`](./systemd-timer.md)
+- Installed user unit paths and sync expectations: [`systemd-user-unit-paths.md`](./systemd-user-unit-paths.md)
+- Optimization rationale: [`OPTIMIZATION.md`](./OPTIMIZATION.md)
+- Existing project skill: [`skills/daily-summary-manager/SKILL.md`](./skills/daily-summary-manager/SKILL.md)
