@@ -86,6 +86,13 @@ daily-summary-test-report-py --dry-run tests/python
 ./tests/test_daily_summary.sh
 ```
 
+## Repository layout notes
+
+- Bash runtime scripts now live under `scripts/bash/`.
+- Bash systemd unit files now live under `ops/systemd/bash/`.
+- Python wrapper scripts live under `scripts/`.
+- Python systemd unit drafts live under `ops/systemd/`.
+
 ## Next implementation targets
 
 1. Run a live `daily-summary-py --dry-run` when Ollama and network APIs are available.

@@ -2,12 +2,13 @@
 # Environment variable loading and validation
 
 load_env() {
-  if [[ -f .env ]]; then
+  local env_file="${1:-.env}"
+  if [[ -f "$env_file" ]]; then
     set -o allexport
-    source .env
+    source "$env_file"
     set +o allexport
   else
-    echo ".env file not found. Please create one."
+    echo ".env file not found at $env_file. Please create one."
     exit 1
   fi
 }

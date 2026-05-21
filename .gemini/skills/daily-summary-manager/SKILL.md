@@ -5,15 +5,15 @@ description: Expert maintenance and extension of the Daily Summary automation sy
 
 # Daily Summary Manager
 
-This skill provides procedural knowledge for maintaining the `daily_summary.sh` automation script and its associated systemd timers.
+This skill provides procedural knowledge for maintaining the Bash automation script at `scripts/bash/daily_summary.sh` and its associated systemd timers.
 
 ## 🛠 Workflows
 
 ### 1. Adding a New News Category
 When adding a new RSS feed:
-- **Location:** Update the `FEEDS` associative array in `daily_summary.sh`.
+- **Location:** Update the feed variables in `scripts/bash/daily_summary.sh`.
 - **Logic Check:** Most RSS feeds use standard `<item>` tags.
-- **Verification:** Run `./tests/test_daily_summary.sh` to ensure parsing logic holds, then run `./daily_summary.sh` for a live test.
+- **Verification:** Run `./tests/test_daily_summary.sh` to ensure parsing logic holds, then run `./scripts/bash/daily_summary.sh` for a live test.
 
 ### 2. Debugging API Failures
 - **SchoolCafe:** The API is sensitive to `SchoolId` and `ServingDate`. If the menu is missing, manually test with:

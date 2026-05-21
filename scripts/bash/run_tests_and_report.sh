@@ -4,7 +4,7 @@
 # Scheduled weekly via systemd
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$SCRIPT_DIR"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ENV_FILE="$PROJECT_ROOT/.env"
 
 if [[ -f "$ENV_FILE" ]]; then
@@ -16,7 +16,7 @@ fi
 
 # Load common functions (send_telegram) by sourcing daily_summary.sh
 # We can do this because of the main() guard added earlier
-source "$PROJECT_ROOT/daily_summary.sh"
+source "$SCRIPT_DIR/daily_summary.sh"
 
 echo "🧪 Running Test Suite..."
 TEST_OUTPUT=$("$PROJECT_ROOT/tests/test_daily_summary.sh" 2>&1)

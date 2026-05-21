@@ -14,8 +14,8 @@ The live user systemd units for this project are expected at:
 ## Current intended behavior
 
 - `daily-summary.timer` should trigger at `05:30:00` local time each day.
-- `daily_summary.sh` should generate the summary immediately.
-- `daily_summary.sh` should wait until `05:45` to send Telegram messages unless `FORCE_FLUSH=true`.
+- `scripts/bash/daily_summary.sh` should generate the summary immediately for the Bash runtime.
+- `scripts/bash/daily_summary.sh` should wait until `05:45` to send Telegram messages unless `FORCE_FLUSH=true`.
 
 ## Expected installed timer contents
 
@@ -41,7 +41,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash /home/specter/scripts/DailySummary/daily_summary.sh
+ExecStart=/bin/bash /home/specter/scripts/DailySummary/scripts/bash/daily_summary.sh
 WorkingDirectory=/home/specter/scripts/DailySummary
 
 [Install]

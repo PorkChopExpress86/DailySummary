@@ -12,7 +12,7 @@ FIXTURES="$PROJECT_ROOT/tests/fixtures"
 export TELEGRAM_BOT_TOKEN="mock_token"
 export TELEGRAM_CHAT_ID="mock_chat_id"
 export OLLAMA_MODEL_NAME="mock_model"
-source "$PROJECT_ROOT/daily_summary.sh"
+source "$PROJECT_ROOT/scripts/bash/daily_summary.sh"
 
 # --- TEST HELPERS ---
 

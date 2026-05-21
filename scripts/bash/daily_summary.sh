@@ -3,9 +3,10 @@
 # --- CONFIGURATION ---
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 # Source environment loader and validation
 source "$SCRIPT_DIR/lib/env.sh"
-load_env
+load_env "$PROJECT_ROOT/.env"
 validate_env
 
 # Source all core modules
@@ -43,7 +44,7 @@ done
 declare -A REPORT_BUFFER
 declare -a REPORT_ORDER
 declare -A STEP_TIMES
-LOG_FILE="$SCRIPT_DIR/history.json"
+LOG_FILE="$PROJECT_ROOT/history.json"
 
 # --- FUNCTIONS ---
 

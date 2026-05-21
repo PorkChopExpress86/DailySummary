@@ -20,20 +20,21 @@
 - **Formatting:** Use 4-space indentation. Keep lines readable.
 
 ## 📂 Project Architecture
-- `daily_summary.sh`: Main orchestration logic.
+- `scripts/bash/daily_summary.sh`: Legacy Bash orchestration logic.
 - `.env`: **CRITICAL** - Stores `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `SCHOOL_CAFE_ID`, and `USER_ZIP_CODE`.
-- `daily-summary.service`: Systemd service definition.
-- `daily-summary.timer`: Triggers at 5:30 AM daily (Delivers at 6:00 AM).
+- `ops/systemd/bash/daily-summary.service`: Bash systemd service definition.
+- `ops/systemd/bash/daily-summary.timer`: Bash timer definition.
 
 ## 🚀 Workflow & Commands
 - **Test Logic:** `./tests/test_daily_summary.sh` (Mocks all external APIs).
-- **Run Manually:** `./daily_summary.sh` (Ensure Ollama is running).
+- **Run Bash Manually:** `./scripts/bash/daily_summary.sh` (Ensure Ollama is running).
+- **Run Python Dry-Run:** `./scripts/daily_summary_py.sh --dry-run`.
 - **Check Logs:** `journalctl --user -u daily-summary.service -f`
 - **Update Schedule:** `systemctl --user daemon-reload && systemctl --user restart daily-summary.timer`
 - **Validate .env:** `ls -la .env` (Ensure permissions are restrictive).
 
 ## ⚠️ Critical Rules
-- **No Secrets:** Never commit `.env` or hardcode tokens in `daily_summary.sh`.
+- **No Secrets:** Never commit `.env` or hardcode tokens in scripts or Python modules.
 - **HTML Safety:** When sending to Telegram, always escape special characters (`&`, `<`, `>`) or use `sed` to sanitize titles.
 - **Persona Preservation:** News summaries must be professional, bulleted, and include clickable links.
 
@@ -45,7 +46,7 @@ These are specialized workflows for this codebase. When asked to perform these t
 
 ### `skill-add-feed`
 **Goal:** Add a new news category to the briefing.
-1. Add the RSS URL to the variable section at the top of `daily_summary.sh`.
+1. Add the RSS URL to the variable section in `scripts/bash/daily_summary.sh` or `src/dailysummary/constants.py` depending on runtime.
 2. Update the `FEEDS` associative array in the "News Sections" part of the script.
 3. Verify if the new feed requires custom `jq` parsing (some RSS formats differ).
 4. Run a test execution to verify Telegram delivery.

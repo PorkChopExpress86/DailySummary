@@ -5,12 +5,13 @@ This repository is a Bash automation project that builds and sends a daily Teleg
 ## Fast start for agents
 
 - Run tests: `./tests/test_daily_summary.sh`
-- Run main script manually: `./daily_summary.sh`
-- Run weekly test + Telegram report wrapper: `./run_tests_and_report.sh`
+- Run Bash main script manually: `./scripts/bash/daily_summary.sh`
+- Run Bash weekly test + Telegram report wrapper: `./scripts/bash/run_tests_and_report.sh`
+- Run Python main script manually: `./scripts/daily_summary_py.sh --dry-run`
 
 ## Required runtime configuration
 
-- `.env` at repo root is required by `daily_summary.sh` and `run_tests_and_report.sh`.
+- `.env` at repo root is required by Bash scripts under `scripts/bash/` and Python wrappers under `scripts/`.
 - Common required variables include:
   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
   - `OLLAMA_MODEL_NAME`
@@ -20,10 +21,12 @@ This repository is a Bash automation project that builds and sends a daily Teleg
 
 ## Project map
 
-- `daily_summary.sh` — primary orchestration and core functions.
+- `scripts/bash/daily_summary.sh` — legacy Bash orchestration and core functions.
 - `tests/test_daily_summary.sh` — Bash test harness with mocked `curl/date/sleep`.
-- `run_tests_and_report.sh` — runs tests, summarizes output via Ollama, sends Telegram report.
-- `daily-summary.service` / `daily-summary.timer` — user-systemd units in repo.
+- `scripts/bash/run_tests_and_report.sh` — legacy Bash test report wrapper.
+- `src/dailysummary/` — Python rewrite package and pipeline.
+- `ops/systemd/bash/` — Bash user-systemd units in repo.
+- `ops/systemd/` — Python user-systemd unit drafts.
 - `history.json` — generated log/benchmark history.
 
 ## Code conventions to preserve
