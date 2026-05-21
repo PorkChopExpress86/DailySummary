@@ -10,3 +10,10 @@ history.json
 *.log
 .DS_Store
 *.tmp
+
+# Python rewrite artifacts
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.egg-info/

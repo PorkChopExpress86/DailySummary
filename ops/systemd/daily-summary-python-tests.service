@@ -1,0 +1,12 @@
+[Unit]
+Description=Run DailySummary Python tests and send Telegram report
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/specter/scripts/DailySummary
+ExecStart=/home/specter/scripts/DailySummary/scripts/run_tests_and_report_py.sh
+
+[Install]
+WantedBy=default.target

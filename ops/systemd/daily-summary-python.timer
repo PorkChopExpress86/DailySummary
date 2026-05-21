@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Daily Python News and Weather Summary at 5:30 AM for 5:45 AM delivery
+
+[Timer]
+OnCalendar=*-*-* 05:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
