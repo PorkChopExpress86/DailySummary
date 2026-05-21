@@ -45,8 +45,8 @@ This repository is a Bash automation project that builds and sends a daily Teleg
 
 ## Reference docs (link, don’t duplicate)
 
-- Runtime and architecture notes: [`GEMINI.md`](./GEMINI.md)
-- Timer behavior: [`systemd-timer.md`](./systemd-timer.md)
-- Installed user unit paths and sync expectations: [`systemd-user-unit-paths.md`](./systemd-user-unit-paths.md)
-- Optimization rationale: [`OPTIMIZATION.md`](./OPTIMIZATION.md)
+- Runtime and architecture notes: [`docs/GEMINI.md`](./docs/GEMINI.md)
+- Timer behavior: [`docs/systemd-timer.md`](./docs/systemd-timer.md)
+- Installed user unit paths and sync expectations: [`docs/systemd-user-unit-paths.md`](./docs/systemd-user-unit-paths.md)
+- Optimization rationale: [`docs/OPTIMIZATION.md`](./docs/OPTIMIZATION.md)
 - Existing project skill: [`skills/daily-summary-manager/SKILL.md`](./skills/daily-summary-manager/SKILL.md)
