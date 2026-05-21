@@ -61,6 +61,30 @@ def test_format_schoolcafe_menu_uses_api_date_key(fixtures_dir):
     assert output == "- Chicken Nuggets\n- Mashed Potatoes"
 
 
+def test_format_schoolcafe_menu_supports_sectioned_api_shape():
+    menu_json = {
+        "4/27/2026": {
+            "featured entrees": [
+                {"MenuItemDescription": "CHICKEN SANDWICH"},
+                {"MenuItemDescription": "TOMATO SOUP"},
+            ],
+            "sides": [
+                {"MenuItemDescription": "BABY CARROTS"},
+            ],
+        }
+    }
+
+    output = format_schoolcafe_menu(menu_json, date(2026, 4, 27))
+
+    assert output == (
+        "<b>Featured Entrees</b>:\n"
+        "- Chicken Sandwich\n"
+        "- Tomato Soup\n\n"
+        "<b>Sides</b>:\n"
+        "- Baby Carrots"
+    )
+
+
 def test_parse_pollen_feed_skips_channel_title_and_description():
     feed = """
     <rss><channel>

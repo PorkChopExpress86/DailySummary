@@ -16,7 +16,14 @@ def _strip_html(text: str) -> str:
 
 
 def parse_rss_items(xml_text: str, limit: int = 10) -> list[RSSRecord]:
-    root = ET.fromstring(xml_text)
+    if not xml_text.strip():
+        return []
+
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return []
+
     records: list[RSSRecord] = []
     for item in root.findall("./channel/item")[:limit]:
         title = html_decode_basic((item.findtext("title") or "").strip())

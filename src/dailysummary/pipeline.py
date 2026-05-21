@@ -48,7 +48,9 @@ class ReportBuffer:
 @dataclass(slots=True)
 class DailySummaryPipeline:
     config: AppConfig
-    client: httpx.Client | object = field(default_factory=httpx.Client)
+    client: httpx.Client | object = field(
+        default_factory=lambda: httpx.Client(timeout=httpx.Timeout(180.0, connect=10.0))
+    )
     history_file: Path = field(default_factory=lambda: Path(DEFAULT_HISTORY_FILE))
     ollama_url: str = DEFAULT_OLLAMA_BASE_URL
     sleep_fn: SleepFn | None = None

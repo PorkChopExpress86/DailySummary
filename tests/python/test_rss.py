@@ -38,3 +38,8 @@ def test_combine_round_robin_preserves_feed_diversity(fixtures_dir):
         "Test News Title 2",
         "Alt Source Title 2",
     ]
+
+
+def test_parse_rss_items_returns_empty_for_empty_or_invalid_xml():
+    assert parse_rss_items("") == []
+    assert parse_rss_items("not xml at all") == []
