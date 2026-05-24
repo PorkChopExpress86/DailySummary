@@ -243,7 +243,7 @@ fetch_weather_gov_forecast() {
     local zip_code="$1"
     local coords lat lon
     local weather_user_agent points_json forecast_url forecast_json
-    local location_line line_one line_two
+    local location_line forecast_lines
 
     coords=$(fetch_zip_coordinates "$zip_code")
     [[ -z "$coords" ]] && return 1
@@ -261,14 +261,19 @@ fetch_weather_gov_forecast() {
     location_line=$(printf '%s' "$points_json" | jq -r '(.properties.relativeLocation.properties.city // "") as $city | (.properties.relativeLocation.properties.state // "") as $state | if ($city != "" and $state != "") then ($city + ", " + $state) else "" end' 2>/dev/null)
     [[ -n "$location_line" ]] && location_line="📍 $location_line"
 
-    line_one=$(printf '%s' "$forecast_json" | jq -r '.properties.periods[0] | "\(.name): \(.shortForecast), \(.temperature)°\(.temperatureUnit), Precip \(.probabilityOfPrecipitation.value // 0)%, Wind \(.windDirection) \(.windSpeed)"' 2>/dev/null)
-    line_two=$(printf '%s' "$forecast_json" | jq -r '.properties.periods[1] | "\(.name): \(.shortForecast), \(.temperature)°\(.temperatureUnit), Precip \(.probabilityOfPrecipitation.value // 0)%, Wind \(.windDirection) \(.windSpeed)"' 2>/dev/null)
+    forecast_lines=$(printf '%s' "$forecast_json" | jq -r '
+        (.properties.periods // [])[:4][]
+        | select((.name // "") != "" and (.shortForecast // "") != "")
+        | ("<b>" + .name + ":</b> " + .shortForecast + ", " + ((.temperature // "?") | tostring) + "°" + (.temperatureUnit // "F") + ", Precip " + ((.probabilityOfPrecipitation.value // 0) | tostring) + "%, Wind " + (.windDirection // "") + " " + (.windSpeed // "")) as $headline
+        | ((.detailedForecast // "") | gsub("[[:space:]]+"; " ") | sub("^[[:space:]]+"; "") | sub("[[:space:]]+$"; "")) as $detail
+        | if $detail != "" then $headline + "\n  " + $detail else $headline end
+    ' 2>/dev/null)
 
-    if [[ -n "$line_one" && "$line_one" != "null" && -n "$line_two" && "$line_two" != "null" ]]; then
+    if [[ -n "$forecast_lines" && "$forecast_lines" != "null" ]]; then
         if [[ -n "$location_line" ]]; then
-            printf '%s\n%s\n%s' "$location_line" "$line_one" "$line_two"
+            printf '%s\n%s' "$location_line" "$forecast_lines"
         else
-            printf '%s\n%s' "$line_one" "$line_two"
+            printf '%s' "$forecast_lines"
         fi
         return 0
     fi

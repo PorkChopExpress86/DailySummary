@@ -2,22 +2,44 @@
   "properties": {
     "periods": [
       {
-        "name": "Tonight",
-        "shortForecast": "Chance Showers And Thunderstorms",
-        "temperature": 73,
+        "name": "Today",
+        "shortForecast": "Chance Showers And Thunderstorms then Mostly Sunny",
+        "temperature": 88,
         "temperatureUnit": "F",
-        "probabilityOfPrecipitation": { "value": 30 },
-        "windDirection": "E",
-        "windSpeed": "5 mph"
+        "probabilityOfPrecipitation": { "value": 40 },
+        "windDirection": "SE",
+        "windSpeed": "5 to 10 mph",
+        "detailedForecast": "A chance of showers and thunderstorms before 10am, then mostly sunny. Heat index values as high as 96."
       },
       {
-        "name": "Thursday",
-        "shortForecast": "Showers And Thunderstorms Likely",
-        "temperature": 82,
+        "name": "Tonight",
+        "shortForecast": "Partly Cloudy",
+        "temperature": 74,
         "temperatureUnit": "F",
-        "probabilityOfPrecipitation": { "value": 70 },
-        "windDirection": "E",
-        "windSpeed": "5 to 10 mph"
+        "probabilityOfPrecipitation": { "value": 10 },
+        "windDirection": "SE",
+        "windSpeed": "5 mph",
+        "detailedForecast": "Partly cloudy, with a low around 74. Southeast wind around 5 mph."
+      },
+      {
+        "name": "Monday",
+        "shortForecast": "Mostly Sunny then Slight Chance Showers And Thunderstorms",
+        "temperature": 90,
+        "temperatureUnit": "F",
+        "probabilityOfPrecipitation": { "value": 20 },
+        "windDirection": "S",
+        "windSpeed": "5 to 10 mph",
+        "detailedForecast": "A slight chance of showers and thunderstorms after 1pm. Mostly sunny, with a high near 90."
+      },
+      {
+        "name": "Monday Night",
+        "shortForecast": "Partly Cloudy",
+        "temperature": 75,
+        "temperatureUnit": "F",
+        "probabilityOfPrecipitation": { "value": null },
+        "windDirection": "S",
+        "windSpeed": "5 mph",
+        "detailedForecast": "Partly cloudy, with a low around 75."
       }
     ]
   }

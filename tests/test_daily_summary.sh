@@ -366,8 +366,11 @@ test_fetch_weather_gov_forecast_uses_zip_77040() {
     output=$(fetch_weather_gov_forecast "77040")
 
     assert_contains "📍 Jersey Village, TX" "$output" "Weather.gov report includes resolved location"
-    assert_contains "Tonight: Chance Showers And Thunderstorms, 73°F, Precip 30%, Wind E 5 mph" "$output" "Weather.gov first period formatted"
-    assert_contains "Thursday: Showers And Thunderstorms Likely, 82°F, Precip 70%, Wind E 5 to 10 mph" "$output" "Weather.gov second period formatted"
+    assert_contains "<b>Today:</b> Chance Showers And Thunderstorms then Mostly Sunny, 88°F, Precip 40%, Wind SE 5 to 10 mph" "$output" "Weather.gov today period formatted"
+    assert_contains "Heat index values as high as 96." "$output" "Weather.gov detailed forecast included"
+    assert_contains "<b>Tonight:</b> Partly Cloudy, 74°F, Precip 10%, Wind SE 5 mph" "$output" "Weather.gov evening period formatted"
+    assert_contains "<b>Monday:</b> Mostly Sunny then Slight Chance Showers And Thunderstorms, 90°F, Precip 20%, Wind S 5 to 10 mph" "$output" "Weather.gov next-day period formatted"
+    assert_contains "<b>Monday Night:</b> Partly Cloudy, 75°F, Precip 0%, Wind S 5 mph" "$output" "Weather.gov null precipitation defaults to zero"
 }
 
 test_fetch_best_weather_report_falls_back_to_wttr() {

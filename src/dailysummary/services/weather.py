@@ -7,6 +7,41 @@ class SupportsGet(Protocol):
     def get(self, url: str, *, headers: dict[str, str] | None = None): ...
 
 
+def _precipitation_value(period: dict) -> int:
+    precip = period.get("probabilityOfPrecipitation", {}).get("value")
+    if precip is None:
+        return 0
+    return int(precip)
+
+
+def _clean_detail_sentence(text: str | None) -> str:
+    if not text:
+        return ""
+    return " ".join(text.split()).strip()
+
+
+def format_weather_period(period: dict) -> str:
+    headline = (
+        f"<b>{period.get('name')}:</b> {period.get('shortForecast')}, "
+        f"{period.get('temperature')}°{period.get('temperatureUnit')}, "
+        f"Precip {_precipitation_value(period)}%, "
+        f"Wind {period.get('windDirection')} {period.get('windSpeed')}"
+    )
+    detail = _clean_detail_sentence(period.get("detailedForecast"))
+    if detail:
+        return f"{headline}\n  {detail}"
+    return headline
+
+
+def format_weather_periods(periods: list[dict], limit: int = 4) -> list[str]:
+    output: list[str] = []
+    for period in periods[:limit]:
+        if not period.get("name") or not period.get("shortForecast"):
+            continue
+        output.append(format_weather_period(period))
+    return output
+
+
 def fetch_wttr_weather(client: SupportsGet, zip_code: str) -> str:
     response = client.get(
         f"https://wttr.in/{zip_code}?format=%25l:+%25C+%25t\nFeels+like:+%25f\nWind:+%25w"
@@ -55,20 +90,11 @@ def fetch_weather_gov_forecast(
     location_line = f"📍 {city}, {state}" if city and state else None
 
     periods = forecast_json.get("properties", {}).get("periods") or []
-    if len(periods) < 2:
+    forecast_lines = format_weather_periods(periods)
+    if not forecast_lines:
         return None
 
-    def format_period(period: dict) -> str:
-        precip = period.get("probabilityOfPrecipitation", {}).get("value")
-        if precip is None:
-            precip = 0
-        return (
-            f"{period.get('name')}: {period.get('shortForecast')}, "
-            f"{period.get('temperature')}°{period.get('temperatureUnit')}, "
-            f"Precip {precip}%, Wind {period.get('windDirection')} {period.get('windSpeed')}"
-        )
-
-    lines = [format_period(periods[0]), format_period(periods[1])]
+    lines = forecast_lines
     if location_line:
         lines.insert(0, location_line)
     return "\n".join(lines)

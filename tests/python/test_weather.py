@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import json
 
-from dailysummary.services.weather import fetch_best_weather_report, fetch_weather_gov_forecast
+from dailysummary.services.weather import (
+    fetch_best_weather_report,
+    fetch_weather_gov_forecast,
+    format_weather_periods,
+)
 
 from helpers import read_fixture
 
@@ -47,8 +51,30 @@ def test_fetch_weather_gov_forecast_uses_zip_77040(fixtures_dir):
     output = fetch_weather_gov_forecast(client, "77040")
 
     assert "📍 Jersey Village, TX" in output
-    assert "Tonight: Chance Showers And Thunderstorms, 73°F, Precip 30%, Wind E 5 mph" in output
-    assert "Thursday: Showers And Thunderstorms Likely, 82°F, Precip 70%, Wind E 5 to 10 mph" in output
+    assert "<b>Today:</b> Chance Showers And Thunderstorms then Mostly Sunny, 88°F, Precip 40%, Wind SE 5 to 10 mph" in output
+    assert "Heat index values as high as 96." in output
+    assert "<b>Tonight:</b> Partly Cloudy, 74°F, Precip 10%, Wind SE 5 mph" in output
+    assert "<b>Monday:</b> Mostly Sunny then Slight Chance Showers And Thunderstorms, 90°F, Precip 20%, Wind S 5 to 10 mph" in output
+    assert "<b>Monday Night:</b> Partly Cloudy, 75°F, Precip 0%, Wind S 5 mph" in output
+
+
+def test_format_weather_periods_skips_invalid_periods_and_handles_missing_details():
+    periods = [
+        {"name": "", "shortForecast": "Missing name", "temperature": 70, "temperatureUnit": "F"},
+        {
+            "name": "Afternoon",
+            "shortForecast": "Sunny",
+            "temperature": 91,
+            "temperatureUnit": "F",
+            "probabilityOfPrecipitation": {"value": None},
+            "windDirection": "S",
+            "windSpeed": "10 mph",
+        },
+    ]
+
+    output = format_weather_periods(periods)
+
+    assert output == ["<b>Afternoon:</b> Sunny, 91°F, Precip 0%, Wind S 10 mph"]
 
 
 def test_fetch_best_weather_report_falls_back_to_wttr_when_geocoding_fails():
