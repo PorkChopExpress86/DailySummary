@@ -12,6 +12,69 @@ _TRACKING_PARAM_RE = re.compile(
     re.IGNORECASE,
 )
 
+_TITLE_STOPWORDS = {
+    "a",
+    "an",
+    "and",
+    "are",
+    "as",
+    "at",
+    "be",
+    "but",
+    "by",
+    "for",
+    "from",
+    "has",
+    "have",
+    "how",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "near",
+    "of",
+    "on",
+    "or",
+    "that",
+    "the",
+    "to",
+    "what",
+    "when",
+    "where",
+    "who",
+    "why",
+    "will",
+    "with",
+}
+
+_IMPACT_TOPIC_TERMS = {
+    "attack",
+    "bombing",
+    "ceasefire",
+    "dead",
+    "deal",
+    "ebola",
+    "election",
+    "fed",
+    "hormuz",
+    "inflation",
+    "iran",
+    "killed",
+    "market",
+    "measles",
+    "oil",
+    "outbreak",
+    "rates",
+    "recession",
+    "russia",
+    "shooting",
+    "stocks",
+    "tariff",
+    "ukraine",
+    "war",
+}
+
 
 def normalize_url_key(url: str) -> str:
     if not url:
@@ -33,6 +96,28 @@ def normalize_title_key(title: str) -> str:
     decoded = html_decode_basic(title).lower()
     normalized = re.sub(r"[^a-z0-9]+", " ", decoded).strip()
     return re.sub(r"\s+", " ", normalized)
+
+
+def title_keys_are_similar(left: str, right: str) -> bool:
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+
+    left_tokens = set(left.split())
+    right_tokens = set(right.split())
+    smaller_size = min(len(left_tokens), len(right_tokens))
+    if smaller_size < 4:
+        return False
+
+    overlap_ratio = len(left_tokens & right_tokens) / smaller_size
+    if overlap_ratio >= 0.86:
+        return True
+
+    left_topic_tokens = left_tokens - _TITLE_STOPWORDS
+    right_topic_tokens = right_tokens - _TITLE_STOPWORDS
+    topic_overlap = left_topic_tokens & right_topic_tokens
+    return len(topic_overlap) >= 3 and bool(topic_overlap & _IMPACT_TOPIC_TERMS)
 
 
 def filter_summaries_for_kept_indexes(
@@ -63,7 +148,10 @@ def apply_global_section_dedupe(
         for item_index, record in enumerate(new_records[index]):
             url_key = normalize_url_key(record.link)
             title_key = normalize_title_key(record.title)
-            if (url_key and url_key in seen_url_keys) or (title_key and title_key in seen_title_keys):
+            duplicate_title = title_key and any(
+                title_keys_are_similar(title_key, seen_title_key) for seen_title_key in seen_title_keys
+            )
+            if (url_key and url_key in seen_url_keys) or duplicate_title:
                 continue
             kept_records.append(record)
             kept_indexes.append(item_index)

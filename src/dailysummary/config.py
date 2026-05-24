@@ -34,7 +34,8 @@ class AppConfig:
     ollama_top_p: float = 0.8
     ollama_top_k: int = 10
     ollama_think: str = "true"
-    news_story_limit: int = 5
+    news_story_limit: int = 3
+    news_candidate_limit: int = 12
     force_flush: bool = False
 
     @classmethod
@@ -46,6 +47,9 @@ class AppConfig:
         missing = [name for name in REQUIRED_ENV_VARS if not os.getenv(name)]
         if missing:
             raise ValueError(f"Missing required env vars: {', '.join(missing)}")
+
+        news_story_limit = int(os.getenv("NEWS_STORY_LIMIT", "3"))
+        news_candidate_limit = int(os.getenv("NEWS_CANDIDATE_LIMIT", str(max(12, news_story_limit * 4))))
 
         return cls(
             telegram_bot_token=os.environ["TELEGRAM_BOT_TOKEN"],
@@ -64,6 +68,7 @@ class AppConfig:
             ollama_top_p=float(os.getenv("OLLAMA_TOP_P", "0.8")),
             ollama_top_k=int(os.getenv("OLLAMA_TOP_K", "10")),
             ollama_think=os.getenv("OLLAMA_THINK", "true"),
-            news_story_limit=int(os.getenv("NEWS_STORY_LIMIT", "5")),
+            news_story_limit=news_story_limit,
+            news_candidate_limit=max(news_story_limit, news_candidate_limit),
             force_flush=os.getenv("FORCE_FLUSH", "false").lower() == "true",
         )

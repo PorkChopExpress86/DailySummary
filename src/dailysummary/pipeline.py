@@ -27,7 +27,7 @@ from dailysummary.services.dedupe import apply_global_section_dedupe
 from dailysummary.services.history import cleanup_old_logs, log_benchmark_to_json, log_to_json
 from dailysummary.services.ollama import build_ollama_payload, generate_text, summarize_records_prompt
 from dailysummary.services.pollen import fetch_pollen_data
-from dailysummary.services.rss import combine_round_robin, parse_rss_items
+from dailysummary.services.rss import parse_rss_items, select_impactful_records
 from dailysummary.services.schoolcafe import fetch_schoolcafe_menu
 from dailysummary.services.telegram import send_telegram
 from dailysummary.services.weather import fetch_best_weather_report
@@ -61,9 +61,21 @@ class DailySummaryPipeline:
         response = self.client.get(url, headers={"User-Agent": "Mozilla/5.0"})
         return parse_rss_items(response.text, limit=limit or self.config.news_story_limit)
 
-    def fetch_section_records(self, feed_urls: list[str], limit: int | None = None) -> list[RSSRecord]:
+    def fetch_section_records(
+        self,
+        feed_urls: list[str],
+        limit: int | None = None,
+        *,
+        section: str = "general",
+        diversity_limit: int | None = None,
+    ) -> list[RSSRecord]:
         record_groups = [self.fetch_rss_records(url, limit=limit) for url in feed_urls]
-        return combine_round_robin(record_groups, limit or self.config.news_story_limit)
+        return select_impactful_records(
+            record_groups,
+            limit or self.config.news_candidate_limit,
+            section=section,
+            diversity_limit=diversity_limit or self.config.news_story_limit,
+        )
 
     def summarize_records(self, records: list[RSSRecord], is_sp500: bool = False) -> list[str]:
         prompt = summarize_records_prompt(records, is_sp500=is_sp500)
@@ -163,23 +175,43 @@ class DailySummaryPipeline:
         section_records: list[list[RSSRecord]] = [[], [], [], []]
         section_summaries: list[list[str]] = [[], [], [], []]
 
-        def build_news_section(index: int, feed_group: list[str], is_sp500: bool = False):
+        def build_news_candidates(index: int, feed_group: list[str], is_sp500: bool = False):
             start = int(self.time_fn())
-            records = self.fetch_section_records(feed_group)
-            summaries = self.summarize_records(records, is_sp500=is_sp500)
+            section_name = "sp500" if is_sp500 else ("market" if index == 2 else "general")
+            records = self.fetch_section_records(
+                feed_group,
+                limit=self.config.news_candidate_limit,
+                section=section_name,
+                diversity_limit=self.config.news_story_limit,
+            )
             name = f"News: {SECTION_TITLES[index]}" if not is_sp500 else "S&P 500"
-            return index, records, summaries, int(self.time_fn()) - start, name
+            return index, records, int(self.time_fn()) - start, name
 
         with ThreadPoolExecutor(max_workers=4) as executor:
-            futures = [executor.submit(build_news_section, i, feed_group, False) for i, feed_group in enumerate(feeds)]
-            futures.append(executor.submit(build_news_section, 3, NEWS_FEEDS_SP500, True))
+            futures = [executor.submit(build_news_candidates, i, feed_group, False) for i, feed_group in enumerate(feeds)]
+            futures.append(executor.submit(build_news_candidates, 3, NEWS_FEEDS_SP500, True))
             for future in futures:
-                index, records, summaries, duration, name = future.result()
+                index, records, duration, name = future.result()
                 section_records[index] = records
-                section_summaries[index] = summaries
                 step_times[name] = duration
 
         section_records, section_summaries = apply_global_section_dedupe(section_records, section_summaries)
+        section_records = [records[: self.config.news_story_limit] for records in section_records]
+
+        def summarize_news_section(index: int, is_sp500: bool = False):
+            start = int(self.time_fn())
+            summaries = self.summarize_records(section_records[index], is_sp500=is_sp500) if section_records[index] else []
+            name = f"News: {SECTION_TITLES[index]}" if not is_sp500 else "S&P 500"
+            return index, summaries, int(self.time_fn()) - start, name
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            futures = [executor.submit(summarize_news_section, i, False) for i in range(len(feeds))]
+            futures.append(executor.submit(summarize_news_section, 3, True))
+            for future in futures:
+                index, summaries, duration, name = future.result()
+                section_summaries[index] = summaries
+                step_times[name] = step_times.get(name, 0) + duration
+
         for idx, title in enumerate(SECTION_TITLES):
             if section_records[idx]:
                 buffer.add(title, self.format_news_with_links(section_records[idx], section_summaries[idx], False))

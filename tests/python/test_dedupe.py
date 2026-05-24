@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dailysummary.models import RSSRecord
-from dailysummary.services.dedupe import apply_global_section_dedupe, normalize_url_key
+from dailysummary.services.dedupe import apply_global_section_dedupe, normalize_url_key, title_keys_are_similar
 
 
 def test_normalize_url_key_strips_tracking_params():
@@ -47,3 +47,33 @@ def test_apply_global_section_dedupe_respects_priority_and_preserves_outlook():
     assert "SP duplicate-by-title summary" not in new_summaries[3]
     assert "SP unique summary" in new_summaries[3]
     assert "Market Outlook: Stay selective." in new_summaries[3]
+
+
+def test_title_keys_are_similar_for_syndicated_headline_variants():
+    assert title_keys_are_similar(
+        "trump says iran deal is near but questions remain",
+        "trump says iran deal near but many questions remain",
+    )
+
+
+def test_title_keys_are_similar_for_same_topic_hard_news_cluster():
+    assert title_keys_are_similar(
+        "bystander wounded in white house shooting is in stable condition",
+        "what to know about the white house shooting on memorial day weekend",
+    )
+
+
+def test_apply_global_section_dedupe_removes_similar_titles_with_different_urls():
+    records = [
+        [RSSRecord("Trump says Iran deal near but many questions remain", "https://us.example.com/iran", "US desc")],
+        [RSSRecord("Trump says Iran deal is near but questions remain", "https://global.example.com/iran", "Global desc")],
+        [],
+        [],
+    ]
+    summaries = [["US summary"], ["Global summary"], [], []]
+
+    new_records, new_summaries = apply_global_section_dedupe(records, summaries)
+
+    assert new_records[1][0].title == "Trump says Iran deal is near but questions remain"
+    assert new_records[0] == []
+    assert new_summaries[0] == []

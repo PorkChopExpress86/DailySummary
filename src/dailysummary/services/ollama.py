@@ -71,7 +71,7 @@ def summarize_records_prompt(records: list[RSSRecord], is_sp500: bool = False) -
 
 def summarize_with_links_prompt(data: str, is_sp500: bool = False) -> str:
     prompt = (
-        "You are a professional news curator. Review the following articles and select the TOP 5 most impactful and relevant stories.\n\n"
+        "You are a professional news curator. Review the following articles and select the TOP 3 most impactful and relevant stories.\n\n"
         "MANDATORY FORMAT FOR EACH STORY:\n"
         "- <a href=\"LINK\">ORIGINAL TITLE</a>\n"
         "Summary here with <b>bold</b> key terms.\n\n"
@@ -81,7 +81,7 @@ def summarize_with_links_prompt(data: str, is_sp500: bool = False) -> str:
         "- <a href=\"https://npr.org/story2\">New Tech Breakthrough</a>\n"
         "Scientists have developed a <b>quantum processor</b> that doubles existing speeds.\n\n"
         "CRITICAL RULES:\n"
-        "1. Output EXACTLY 5 bullet points.\n"
+        "1. Output EXACTLY 3 bullet points.\n"
         "2. Each bullet MUST have a clickable link using the <a href=\"...\">TITLE</a> tag.\n"
         "3. Each bullet MUST have a 1-2 sentence summary below it.\n"
         "4. NO intro text, NO thought blocks, NO markdown characters (like **).\n"
@@ -89,7 +89,7 @@ def summarize_with_links_prompt(data: str, is_sp500: bool = False) -> str:
         f"Items:\n{data}"
     )
     if is_sp500:
-        prompt += "\n\nAfter the 5 stories, add a line starting with '<b>Market Outlook:</b>' followed by a brief prediction and reasoning."
+        prompt += "\n\nAfter the 3 stories, add a line starting with '<b>Market Outlook:</b>' followed by a brief prediction and reasoning."
     return prompt
 
 

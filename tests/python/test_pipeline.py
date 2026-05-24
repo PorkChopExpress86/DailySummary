@@ -60,11 +60,16 @@ class FakeClient:
     def post(self, url: str, *, json=None, data=None):
         self.posts.append((url, json, data))
         if "localhost:11434" in url:
-            return FakeResponse(json_data={"response": "Summary one\nSummary two\nMarket Outlook: Stay selective."})
+            prompt = (json or {}).get("prompt", "")
+            item_count = prompt.count("\nDESC:")
+            lines = [f"Summary {idx}" for idx in range(1, item_count + 1)]
+            if "Market Outlook:" in prompt:
+                lines.append("Market Outlook: Stay selective.")
+            return FakeResponse(json_data={"response": "\n".join(lines)})
         return FakeResponse(json_data={"ok": True})
 
 
-def make_config() -> AppConfig:
+def make_config(news_story_limit: int = 2, news_candidate_limit: int = 6) -> AppConfig:
     return AppConfig(
         telegram_bot_token="mock_token",
         telegram_chat_id="mock_chat_id",
@@ -74,8 +79,83 @@ def make_config() -> AppConfig:
         school_meal_type="mock_meal",
         user_zip_code="77040",
         force_flush=True,
-        news_story_limit=2,
+        news_story_limit=news_story_limit,
+        news_candidate_limit=news_candidate_limit,
     )
+
+
+def feed_xml(items: list[tuple[str, str, str]]) -> str:
+    rendered_items = "\n".join(
+        f"<item><title>{title}</title><link>{link}</link><description>{description}</description></item>"
+        for title, link, description in items
+    )
+    return f"<rss><channel>{rendered_items}</channel></rss>"
+
+
+class RichNewsFakeClient(FakeClient):
+    def get(self, url: str, *, headers=None):
+        if "feeds.npr.org/1001" in url:
+            return FakeResponse(text=feed_xml([
+                ("Shared US inflation story", "https://us.example.com/shared?utm_source=rss", "Inflation affects households."),
+                ("US election policy fight escalates", "https://us.example.com/election", "Congress and the White House respond."),
+                ("Local culture roundup", "https://us.example.com/culture", "A lighter culture story."),
+                ("US Supreme Court issues major ruling", "https://us.example.com/court", "The Supreme Court ruling affects policy."),
+            ]))
+        if "rss.nytimes.com/services/xml/rss/nyt/US" in url:
+            return FakeResponse(text=feed_xml([
+                ("Shared US inflation story", "https://us.example.com/shared?at_medium=RSS", "Duplicate inflation story."),
+                ("White House responds to shooting", "https://us.example.com/shooting", "A bystander was wounded."),
+                ("Recipe column returns", "https://us.example.com/recipe", "Food feature."),
+            ]))
+        if "feeds.npr.org/1004" in url:
+            return FakeResponse(text=feed_xml([
+                ("Iran ceasefire talks continue", "https://global.example.com/iran", "War and peace deal talks continue."),
+                ("Ukraine attack leaves several dead", "https://global.example.com/ukraine", "Russia launched an attack."),
+                ("Travel photos from Europe", "https://global.example.com/photos", "Travel feature."),
+            ]))
+        if "bbc" in url:
+            return FakeResponse(text=feed_xml([
+                ("Pakistan suicide bomber targets train", "https://global.example.com/pakistan", "A deadly attack occurred."),
+                ("China trade tensions rise", "https://global.example.com/china", "Policy tensions affect markets."),
+            ]))
+        if "skynews" in url:
+            return FakeResponse(text=feed_xml([
+                ("Ebola outbreak spreads in region", "https://global.example.com/ebola", "Health officials respond."),
+                ("Royal film premiere", "https://global.example.com/film", "Entertainment news."),
+            ]))
+        if "100003114" in url:
+            return FakeResponse(text=feed_xml([
+                ("Inflation weighs on holiday spending", "https://market.example.com/inflation", "Prices are rising."),
+                ("Oil prices move after Hormuz uncertainty", "https://market.example.com/oil", "Energy markets respond."),
+                ("Box office results lag", "https://market.example.com/box-office", "Movie ticket sales."),
+            ]))
+        if "Business.xml" in url:
+            return FakeResponse(text=feed_xml([
+                ("Federal Reserve rate outlook shifts", "https://market.example.com/fed", "Rates and inflation remain in focus."),
+                ("Earnings season sends stocks higher", "https://market.example.com/earnings", "Stocks rallied."),
+            ]))
+        if "marketwatch.com/rss/topstories" in url:
+            return FakeResponse(text=feed_xml([
+                ("Consumer sentiment falls on recession fears", "https://market.example.com/consumer", "Recession concerns rise."),
+                ("Travel stocks preview", "https://market.example.com/travel", "Sector feature."),
+            ]))
+        if "20910258" in url:
+            return FakeResponse(text=feed_xml([
+                ("S&P 500 falls as inflation fears hit stocks", "https://sp.example.com/inflation", "Stocks fell."),
+                ("Nvidia earnings lift AI shares", "https://sp.example.com/nvidia", "Earnings boosted AI stocks."),
+                ("Analysts watch Fed rate path", "https://sp.example.com/fed", "Rates matter for the S&P 500."),
+            ]))
+        if "marketpulse" in url:
+            return FakeResponse(text=feed_xml([
+                ("Dow futures rise before Fed decision", "https://sp.example.com/dow", "Futures rose."),
+                ("Small-cap fund profile", "https://sp.example.com/fund", "Feature."),
+            ]))
+        if "Economy.xml" in url:
+            return FakeResponse(text=feed_xml([
+                ("Consumer sentiment hits record low", "https://sp.example.com/sentiment", "Consumers worry about inflation."),
+                ("Tariff worries pressure markets", "https://sp.example.com/tariff", "Tariffs affect earnings."),
+            ]))
+        return super().get(url, headers=headers)
 
 
 def test_pipeline_dry_run_builds_ordered_sections_without_sending(fixtures_dir, tmp_path):
@@ -102,3 +182,25 @@ def test_pipeline_dry_run_builds_ordered_sections_without_sending(fixtures_dir, 
     assert any("<b>Market Outlook:</b>" in body for _, body in sections)
     assert not client.posts or all("localhost:11434" in post[0] for post in client.posts)
     assert not (tmp_path / "history.json").exists()
+
+
+def test_pipeline_selects_three_ranked_unique_stories_per_news_section(fixtures_dir, tmp_path):
+    client = RichNewsFakeClient(fixtures_dir)
+    pipeline = DailySummaryPipeline(
+        config=make_config(news_story_limit=3, news_candidate_limit=8),
+        client=client,
+        history_file=tmp_path / "history.json",
+        sleep_fn=lambda _: None,
+        now_fn=lambda: datetime(2026, 4, 27, 5, 45),
+        time_fn=lambda: 1777296600,
+    )
+
+    sections = dict(pipeline.run(dry_run=True, target_date=date(2026, 4, 27)))
+
+    for title in ["🇺🇸 US News", "🌐 Global News", "📈 Market Update", "📊 S&P 500 Deep-Dive"]:
+        assert sections[title].count('- <a href="') == 3
+
+    assert sections["🇺🇸 US News"].count("Shared US inflation story") == 1
+    assert "Recipe column returns" not in sections["🇺🇸 US News"]
+    assert "<b>Market Outlook:</b>" in sections["📊 S&P 500 Deep-Dive"]
+    assert all((post[1] or {}).get("prompt", "").count("\nDESC:") <= 3 for post in client.posts)
