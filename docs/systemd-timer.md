@@ -36,16 +36,18 @@ Bash unit files are stored under `ops/systemd/bash/`. Python rewrite unit drafts
 
 ## After updating systemd units
 
-Reload and restart the user timer:
+Sync the repo units into the live user-systemd directory before relying on `daemon-reload`:
 
 ```bash
-systemctl --user daemon-reload
-systemctl --user restart daily-summary.timer
+./scripts/sync_systemd_units.sh bash
 ```
+
+That script installs the repo Bash units into `~/.config/systemd/user/`, reloads the user daemon, and enables/restarts the daily and weekly timers.
 
 Verify the schedule:
 
 ```bash
 systemctl --user status daily-summary.timer
-systemctl --user list-timers daily-summary.timer
+systemctl --user status daily-summary-tests.timer
+systemctl --user list-timers --all 'daily-summary*'
 ```

@@ -97,5 +97,5 @@ daily-summary-test-report-py --dry-run tests/python
 
 1. Run a live `daily-summary-py --dry-run` when Ollama and network APIs are available.
 2. Compare one live dry-run output against the Bash output for formatting polish.
-3. If accepted, install the Python systemd units from `ops/systemd/` or repoint the existing Bash service.
+3. If accepted, install the Python systemd units with `./scripts/sync_systemd_units.sh python` or repoint the existing Bash service.
 4. Keep Bash units available until the Python service has completed several successful scheduled runs.

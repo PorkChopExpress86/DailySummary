@@ -48,11 +48,28 @@ WorkingDirectory=/home/specter/scripts/DailySummary
 WantedBy=default.target
 ```
 
-## After syncing installed units
+## Supported sync workflow
+
+Use the repo-managed sync helper instead of manually copying unit files:
 
 ```bash
-systemctl --user daemon-reload
-systemctl --user restart daily-summary.timer
-systemctl --user status daily-summary.timer
-systemctl --user list-timers daily-summary.timer
+./scripts/sync_systemd_units.sh bash
+```
+
+That installs the Bash daily and weekly test units from `ops/systemd/bash/` into `~/.config/systemd/user/`, reloads the user daemon, and enables/restarts the timers.
+
+To inspect the live installed copies after syncing:
+
+```bash
+systemctl --user cat daily-summary.service
+systemctl --user cat daily-summary.timer
+systemctl --user cat daily-summary-tests.service
+systemctl --user cat daily-summary-tests.timer
+systemctl --user list-timers --all 'daily-summary*'
+```
+
+If you later want to stage the Python rewrite units instead, use:
+
+```bash
+./scripts/sync_systemd_units.sh python
 ```

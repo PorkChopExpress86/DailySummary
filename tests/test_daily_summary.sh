@@ -19,6 +19,11 @@ source "$PROJECT_ROOT/scripts/bash/daily_summary.sh"
 PASS_COUNT=0
 FAIL_COUNT=0
 MOCK_OLLAMA_PAYLOAD=""
+MOCK_HHMM_SEQUENCE=""
+MOCK_HHMM_SEQUENCE_FILE=""
+MOCK_SLEEP_CALLS=0
+MOCK_WAIT_SLEEP_CALLS=0
+MOCK_DELIVERY_SLEEP_CALLS=0
 
 assert_equals() {
     local expected="$1"
@@ -115,11 +120,35 @@ date() {
     if [[ "$*" == "+%Y-%m-%d" ]]; then echo "2026-04-27"; fi
     if [[ "$*" == "+%-m/%-d/%Y" ]]; then echo "4/27/2026"; fi
     if [[ "$*" == "+%A, %B %d, %Y" ]]; then echo "Monday, April 27, 2026"; fi
-    if [[ "$*" == "+%H%M" ]]; then echo "0545"; fi # Force it to look like delivery time
+    if [[ "$*" == "+%H%M" ]]; then
+        if [[ -n "$MOCK_HHMM_SEQUENCE_FILE" && -f "$MOCK_HHMM_SEQUENCE_FILE" ]]; then
+            local next_value remaining_file
+            if read -r next_value < "$MOCK_HHMM_SEQUENCE_FILE" && [[ -n "$next_value" ]]; then
+                remaining_file=$(mktemp)
+                tail -n +2 "$MOCK_HHMM_SEQUENCE_FILE" > "$remaining_file"
+                mv "$remaining_file" "$MOCK_HHMM_SEQUENCE_FILE"
+                echo "$next_value"
+                return 0
+            fi
+        elif [[ -n "$MOCK_HHMM_SEQUENCE" ]]; then
+            local next_value
+            next_value="${MOCK_HHMM_SEQUENCE%% *}"
+            echo "$next_value"
+            return 0
+        fi
+        echo "0545"
+    fi # Force it to look like delivery time
 }
 
 # Mock sleep to avoid waiting
-sleep() { :; }
+sleep() {
+    ((MOCK_SLEEP_CALLS++))
+    if [[ "${1:-}" == "30" ]]; then
+        ((MOCK_WAIT_SLEEP_CALLS++))
+    else
+        ((MOCK_DELIVERY_SLEEP_CALLS++))
+    fi
+}
 log_step_time() { :; }
 log_to_json() { :; }
 cleanup_old_logs() { :; }
@@ -291,6 +320,37 @@ test_buffer_order() {
     assert_equals "Section B" "${called_titles[1]}" "Flush sent Section B second"
 }
 
+test_flush_buffer_waits_safely_through_leading_zero_times() {
+    echo "--- Testing flush_buffer wait loop handles leading zero times ---"
+    local called_titles=()
+    local original_force_flush="${FORCE_FLUSH:-}"
+
+    REPORT_BUFFER=()
+    REPORT_ORDER=()
+    MOCK_HHMM_SEQUENCE_FILE=$(mktemp)
+    printf '0538\n0545\n' > "$MOCK_HHMM_SEQUENCE_FILE"
+    MOCK_SLEEP_CALLS=0
+    MOCK_WAIT_SLEEP_CALLS=0
+    MOCK_DELIVERY_SLEEP_CALLS=0
+    FORCE_FLUSH="false"
+
+    add_to_buffer "Section A" "Content A"
+
+    send_telegram() {
+        called_titles+=("$1")
+    }
+
+    flush_buffer
+
+    assert_equals "1" "$MOCK_WAIT_SLEEP_CALLS" "Flush waits once before reaching 05:45"
+    assert_equals "1" "$MOCK_DELIVERY_SLEEP_CALLS" "Flush still uses delivery pacing after send"
+    assert_equals "Section A" "${called_titles[0]}" "Flush still sends after wait completes"
+
+    FORCE_FLUSH="$original_force_flush"
+    rm -f "$MOCK_HHMM_SEQUENCE_FILE"
+    MOCK_HHMM_SEQUENCE_FILE=""
+}
+
 test_weather_section_uses_real_newlines() {
     echo "--- Testing weather section newline formatting ---"
     local weather_content
@@ -368,6 +428,7 @@ test_format_sp500_rejects_raw_url_blocks
 test_log_benchmark_to_json
 test_build_ollama_payload_uses_fast_ollama_options
 test_buffer_order
+test_flush_buffer_waits_safely_through_leading_zero_times
 test_weather_section_uses_real_newlines
 test_fetch_weather_gov_forecast_uses_zip_77040
 test_fetch_best_weather_report_falls_back_to_wttr

@@ -153,11 +153,17 @@ send_telegram() {
 }
 
 flush_buffer() {
+    local current_hhmm
+
     if [[ "$FORCE_FLUSH" == "true" ]]; then
         echo "⚡ Force Flush enabled: Sending reports immediately..."
     else
         echo "⏰ Waiting until 05:45 AM to send reports..."
-        while [[ $(date +%H%M) -lt 0545 ]]; do
+        while true; do
+            current_hhmm=$(date +%H%M)
+            if ((10#$current_hhmm >= 545)); then
+                break
+            fi
             sleep 30
         done
     fi
