@@ -1,17 +1,17 @@
 # AGENTS.md
 
-This repository is a Bash automation project that builds and sends a daily Telegram briefing using RSS sources, SchoolCafe, weather/pollen data, and Ollama summaries.
+This repository is a Python automation project that builds and sends a daily Telegram briefing using RSS sources, SchoolCafe, weather/pollen data, and Ollama summaries.
 
 ## Fast start for agents
 
-- Run tests: `./tests/test_daily_summary.sh`
-- Run Bash main script manually: `./scripts/bash/daily_summary.sh`
-- Run Bash weekly test + Telegram report wrapper: `./scripts/bash/run_tests_and_report.sh`
-- Run Python main script manually: `./scripts/daily_summary_py.sh --dry-run`
+- Install/update dev environment: `python3 -m venv .venv && .venv/bin/python -m pip install -e .[dev]`
+- Run tests: `.venv/bin/python -m pytest tests/python`
+- Preview the daily briefing: `.venv/bin/daily-summary --dry-run`
+- Run the weekly test report dry-run: `.venv/bin/daily-summary-test-report --dry-run tests/python`
 
 ## Required runtime configuration
 
-- `.env` at repo root is required by Bash scripts under `scripts/bash/` and Python wrappers under `scripts/`.
+- `.env` at repo root is required by the Python CLI entrypoints.
 - Common required variables include:
   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
   - `OLLAMA_MODEL_NAME`
@@ -21,25 +21,22 @@ This repository is a Bash automation project that builds and sends a daily Teleg
 
 ## Project map
 
-- `scripts/bash/daily_summary.sh` — legacy Bash orchestration and core functions.
-- `tests/test_daily_summary.sh` — Bash test harness with mocked `curl/date/sleep`.
-- `scripts/bash/run_tests_and_report.sh` — legacy Bash test report wrapper.
-- `src/dailysummary/` — Python rewrite package and pipeline.
-- `ops/systemd/bash/` — Bash user-systemd units in repo.
-- `ops/systemd/` — Python user-systemd unit drafts.
+- `src/dailysummary/` — Python package and report pipeline.
+- `tests/python/` — pytest coverage with mocked integrations.
+- `ops/systemd/` — Python user-systemd units.
+- `scripts/sync_systemd_units.py` — installs repo systemd units into the user unit directory.
 - `history.json` — generated log/benchmark history.
 
 ## Code conventions to preserve
 
-- Keep Bash style consistent: `[[ ... ]]`, `$(...)`, quote variable expansions.
-- Prefer `local` variables inside functions.
-- Use `jq` for JSON construction/parsing.
+- Keep Python style typed, explicit, and testable; prefer small service functions under `src/dailysummary/services/`.
+- Use `httpx` for HTTP integrations and `pytest` for tests.
 - Preserve Telegram HTML safety behavior (`escape_html_text`, sanitization paths).
-- Keep deterministic section ordering through `REPORT_ORDER` and `add_to_buffer`.
+- Keep deterministic section ordering through `ReportBuffer` and `SECTION_TITLES`.
 
 ## Operational gotchas
 
-- Script waits until `05:45` in `flush_buffer` unless `FORCE_FLUSH=true`.
+- The pipeline waits until `05:45` in `flush_buffer` unless `FORCE_FLUSH=true`.
 - Timer/service behavior should stay aligned with docs and installed user units.
 - Tests mock external integrations; avoid adding test logic that depends on live network.
 

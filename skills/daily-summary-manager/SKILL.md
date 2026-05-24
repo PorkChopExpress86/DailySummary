@@ -5,24 +5,24 @@ description: Expert maintenance and extension of the Daily Summary automation sy
 
 # Daily Summary Manager
 
-This skill provides procedural knowledge for maintaining the Bash automation script at `scripts/bash/daily_summary.sh` and its associated systemd timers.
+This skill provides procedural knowledge for maintaining the Python automation package under `src/dailysummary/` and its associated systemd timers.
 
 ## 🛠 Workflows
 
 ### 1. Adding a New News Category
 When adding a new RSS feed:
-- **Location:** Update the feed variables in `scripts/bash/daily_summary.sh`.
+- **Location:** Update the feed lists in `src/dailysummary/constants.py`.
 - **Logic Check:** Most RSS feeds use standard `<item>` tags.
-- **Verification:** Run `./tests/test_daily_summary.sh` to ensure parsing logic holds, then run `./scripts/bash/daily_summary.sh` for a live test.
+- **Verification:** Run `.venv/bin/python -m pytest tests/python` to ensure parsing logic holds, then run `.venv/bin/daily-summary --dry-run` for a live preview.
 
 ### 2. Debugging API Failures
 - **SchoolCafe:** The API is sensitive to `SchoolId` and `ServingDate`. If the menu is missing, manually test with:
   `curl -s "https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitems?SchoolId=$SCHOOL_CAFE_ID&ServingDate=$(date +%Y-%m-%d)"`
-- **Weather (wttr.in):** If the output format changes, adjust the `WEATHER_RAW` curl command parameters.
-- **Allergy (HoustonPollen):** This uses a fragile `grep -oP` regex. If the website structure changes, inspect the raw HTML and update the regex patterns.
+- **Weather:** If Weather.gov or ZIP geocoding output changes, update `src/dailysummary/services/weather.py` and fixtures.
+- **Allergy (HoustonPollen):** If the feed structure changes, update `src/dailysummary/services/pollen.py` and fixtures.
 
 ### 3. Tuning AI Summarization
-- **Prompting:** The `summarize_with_links` function contains the system prompt for Ollama. 
+- **Prompting:** `src/dailysummary/services/ollama.py` contains the Ollama prompt helpers.
 - **Formatting:** Ensure the prompt explicitly asks for `<a>` tags and `<b>` tags for Telegram HTML compatibility.
 - **Model:** If summarization is slow or hallucinating, suggest changing `OLLAMA_MODEL_NAME` in `.env`.
 
@@ -36,4 +36,4 @@ When adding a new RSS feed:
 ## ⚠️ Safety Guardrails
 - **.env Protection:** Never print the full contents of `.env` to logs.
 - **Sanitization:** Always sanitize strings before passing them to `curl --data-urlencode` for Telegram.
-- **Dependency Check:** Ensure `jq`, `curl`, and `ollama` are present before execution.
+- **Dependency Check:** Ensure `.venv` is installed with `pip install -e .[dev]` and Ollama is available before live execution.

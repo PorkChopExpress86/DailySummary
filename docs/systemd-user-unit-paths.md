@@ -14,8 +14,8 @@ The live user systemd units for this project are expected at:
 ## Current intended behavior
 
 - `daily-summary.timer` should trigger at `05:30:00` local time each day.
-- `scripts/bash/daily_summary.sh` should generate the summary immediately for the Bash runtime.
-- `scripts/bash/daily_summary.sh` should wait until `05:45` to send Telegram messages unless `FORCE_FLUSH=true`.
+- `.venv/bin/daily-summary` should generate the summary immediately.
+- The Python pipeline should wait until `05:45` to send Telegram messages unless `FORCE_FLUSH=true`.
 
 ## Expected installed timer contents
 
@@ -41,8 +41,8 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash /home/specter/scripts/DailySummary/scripts/bash/daily_summary.sh
 WorkingDirectory=/home/specter/scripts/DailySummary
+ExecStart=/home/specter/scripts/DailySummary/.venv/bin/daily-summary
 
 [Install]
 WantedBy=default.target
@@ -53,10 +53,10 @@ WantedBy=default.target
 Use the repo-managed sync helper instead of manually copying unit files:
 
 ```bash
-./scripts/sync_systemd_units.sh bash
+.venv/bin/python scripts/sync_systemd_units.py
 ```
 
-That installs the Bash daily and weekly test units from `ops/systemd/bash/` into `~/.config/systemd/user/`, reloads the user daemon, and enables/restarts the timers.
+That installs the Python daily and weekly test units from `ops/systemd/` into `~/.config/systemd/user/`, reloads the user daemon, and enables/restarts the timers.
 
 To inspect the live installed copies after syncing:
 
@@ -68,8 +68,4 @@ systemctl --user cat daily-summary-tests.timer
 systemctl --user list-timers --all 'daily-summary*'
 ```
 
-If you later want to stage the Python rewrite units instead, use:
-
-```bash
-./scripts/sync_systemd_units.sh python
-```
+There is no separate legacy runtime or staging mode; the Python units are canonical.
