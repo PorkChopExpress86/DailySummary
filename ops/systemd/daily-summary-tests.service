@@ -1,12 +1,12 @@
 [Unit]
-Description=Run Daily News and Weather Summary at 5:30 AM for 5:45 AM delivery
+Description=Run DailySummary Python tests and send Telegram report
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash /home/specter/scripts/DailySummary/scripts/bash/daily_summary.sh
 WorkingDirectory=/home/specter/scripts/DailySummary
+ExecStart=/home/specter/scripts/DailySummary/.venv/bin/daily-summary-test-report tests/python
 
 [Install]
 WantedBy=default.target

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dailysummary"
 version = "0.1.0"
-description = "Python rewrite in progress for the DailySummary Telegram briefing pipeline"
+description = "Python DailySummary Telegram briefing pipeline"
 readme = "AGENTS.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -19,8 +19,8 @@ dev = [
 ]
 
 [project.scripts]
-daily-summary-py = "dailysummary.cli:main"
-daily-summary-test-report-py = "dailysummary.test_report:main"
+daily-summary = "dailysummary.cli:main"
+daily-summary-test-report = "dailysummary.test_report:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

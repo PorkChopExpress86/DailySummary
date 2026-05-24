@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import subprocess
+import sys
 from pathlib import Path
 
 import httpx
@@ -23,7 +24,7 @@ def build_test_report_prompt(test_output: str) -> str:
 
 
 def run_pytest(pytest_args: list[str] | None = None) -> tuple[int, str]:
-    command = ["pytest", *(pytest_args or [])]
+    command = [sys.executable, "-m", "pytest", *(pytest_args or [])]
     result = subprocess.run(command, text=True, capture_output=True, check=False)
     output = "\n".join(part for part in (result.stdout, result.stderr) if part)
     return result.returncode, output

@@ -10,8 +10,8 @@ from .pipeline import DailySummaryPipeline
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="daily-summary-py",
-        description="Python rewrite entrypoint for the DailySummary project.",
+        prog="daily-summary",
+        description="Python entrypoint for the DailySummary project.",
     )
     parser.add_argument(
         "--env-file",

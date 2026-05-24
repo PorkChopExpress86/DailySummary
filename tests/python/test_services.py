@@ -100,7 +100,7 @@ def test_parse_pollen_feed_skips_channel_title_and_description():
     assert allergens == "Grass is elevated. Ragweed is moderate"
 
 
-def test_build_telegram_message_matches_bash_wrapper():
+def test_build_telegram_message_formats_html_header():
     assert build_telegram_message("Header", "Body") == "<b>Header</b>\n\nBody"
 
 

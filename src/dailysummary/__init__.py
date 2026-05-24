@@ -1,4 +1,4 @@
-"""DailySummary Python rewrite package."""
+"""DailySummary Python package."""
 
 __all__ = [
     "cli",

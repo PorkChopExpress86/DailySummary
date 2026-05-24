@@ -1,12 +1,12 @@
 [Unit]
-Description=Daily News and Weather Summary Python rewrite
+Description=Daily News and Weather Summary
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
 WorkingDirectory=/home/specter/scripts/DailySummary
-ExecStart=/home/specter/scripts/DailySummary/scripts/daily_summary_py.sh
+ExecStart=/home/specter/scripts/DailySummary/.venv/bin/daily-summary
 
 [Install]
 WantedBy=default.target

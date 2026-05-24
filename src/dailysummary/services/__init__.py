@@ -1,1 +1,1 @@
-"""Service layer for the DailySummary Python rewrite."""
+"""Service layer for the DailySummary Python package."""
