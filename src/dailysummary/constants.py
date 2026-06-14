@@ -14,20 +14,23 @@ NEWS_FEEDS_MARKET = [
     "https://rss.nytimes.com/services/xml/rss/nyt/Business.xml",
     "https://www.marketwatch.com/rss/topstories",
 ]
+NEWS_FEEDS_HACKER_NEWS = [
+    "https://news.ycombinator.com/rss",
+]
 NEWS_FEEDS_SP500 = [
     "https://www.cnbc.com/id/20910258/device/rss/rss.html",
     "https://www.marketwatch.com/rss/marketpulse",
     "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml",
 ]
 URL_POLLEN = "https://houstonpollen.com/feed/"
-DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/api/generate"
 DEFAULT_HISTORY_FILE = "history.json"
-SECTION_TITLES = ["🇺🇸 US News", "🌐 Global News", "📈 Market Update"]
+SECTION_TITLES = ["🇺🇸 US News", "🌐 Global News", "📈 Market Update", "💻 Hacker News"]
 SECTION_STEP_NAMES = [
     "School Menu",
     "Weather & Allergy",
     "News: 🇺🇸 US News",
     "News: 🌐 Global News",
     "News: 📈 Market Update",
+    "News: 💻 Hacker News",
     "S&P 500",
 ]

@@ -7,7 +7,7 @@
 ## 🛠 Tech Stack
 - **Language:** Python 3.11+.
 - **Core Libraries:** `httpx` for HTTP integrations, `python-dotenv` for configuration, `pytest` for tests.
-- **AI Backend:** Ollama (running `llama3` or similar) for summarization.
+- **AI Backend:** Antigravity CLI (`agy`) in print mode for summarization. A fast model handles per-item summaries; a stronger model is reserved for the S&P 500 market assessment.
 - **Delivery:** Telegram Bot API (HTML mode).
 - **Orchestration:** Systemd (User units) for scheduling.
 
@@ -57,9 +57,9 @@ These are specialized workflows for this codebase. When asked to perform these t
 3. Update `src/dailysummary/services/schoolcafe.py` if the API response schema has evolved.
 4. Verify the `DISPLAY_DATE` formatting matches the API's expectation.
 
-### `skill-tune-ollama`
+### `skill-tune-agy`
 **Goal:** Adjust the quality or format of AI summaries.
-1. Locate prompt helpers in `src/dailysummary/services/ollama.py`.
+1. Locate prompt helpers in `src/dailysummary/services/antigravity.py` (`summarize_records_prompt`, `market_outlook_prompt`).
 2. Modify the prompt text to change the persona or formatting constraints.
-3. If the model is too slow, suggest changing `OLLAMA_MODEL_NAME` in `.env`.
+3. If the model is too slow or weak, change `AGY_MODEL` / `AGY_MARKET_MODEL` in `.env` (must match `agy models` output).
 4. Ensure the output is still valid HTML for Telegram (e.g., `<b>` instead of `**`).

@@ -4,9 +4,11 @@ import json
 from datetime import date
 from pathlib import Path
 
+from types import SimpleNamespace
+
 from dailysummary.config import AppConfig
+from dailysummary.services.antigravity import AntigravitySummarizer, clean_response
 from dailysummary.services.history import log_benchmark_to_json, log_to_json
-from dailysummary.services.ollama import build_ollama_payload, clean_ollama_response
 from dailysummary.services.pollen import parse_pollen_feed
 from dailysummary.services.schoolcafe import format_schoolcafe_menu
 from dailysummary.services.telegram import build_telegram_message
@@ -18,7 +20,6 @@ def make_config() -> AppConfig:
     return AppConfig(
         telegram_bot_token="mock_token",
         telegram_chat_id="mock_chat_id",
-        ollama_model_name="mock_model",
         school_cafe_id="mock_school",
         school_serving_line="mock_line",
         school_meal_type="mock_meal",
@@ -27,26 +28,35 @@ def make_config() -> AppConfig:
     )
 
 
-def test_build_ollama_payload_uses_fast_defaults():
-    payload = build_ollama_payload("test prompt", make_config())
+def test_antigravity_summarizer_builds_print_command_and_returns_stdout():
+    captured = {}
 
-    assert payload["model"] == "mock_model"
-    assert payload["prompt"] == "test prompt"
-    assert payload["think"] is True
-    assert payload["stream"] is False
-    assert payload["options"] == {
-        "num_ctx": 8192,
-        "num_predict": 160,
-        "temperature": 0.2,
-        "top_p": 0.8,
-        "top_k": 10,
-    }
+    def fake_runner(cmd, *, capture_output, text, timeout):
+        captured["cmd"] = cmd
+        captured["timeout"] = timeout
+        return SimpleNamespace(returncode=0, stdout="**Hello** world\n", stderr="")
+
+    summarizer = AntigravitySummarizer(model="Gemini 3.5 Flash (Low)", timeout=42, runner=fake_runner)
+    output = summarizer("my prompt")
+
+    assert captured["cmd"] == ["agy", "-p", "my prompt", "--model", "Gemini 3.5 Flash (Low)"]
+    assert captured["timeout"] == 42
+    assert output == "**Hello** world\n"
 
 
-def test_clean_ollama_response_strips_thoughts_and_markdown(fixtures_dir):
+def test_antigravity_summarizer_returns_empty_on_failure():
+    def failing_runner(cmd, **_kwargs):
+        return SimpleNamespace(returncode=1, stdout="partial", stderr="boom")
+
+    summarizer = AntigravitySummarizer(model="m", runner=failing_runner)
+
+    assert summarizer("prompt") == ""
+
+
+def test_clean_response_strips_thoughts_and_markdown(fixtures_dir):
     response = json.loads(read_fixture(fixtures_dir, "ollama_response.json"))["response"]
 
-    output = clean_ollama_response(response)
+    output = clean_response(response)
 
     assert "<thought>" not in output
     assert "<b>bold</b>" in output

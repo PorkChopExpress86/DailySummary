@@ -49,6 +49,11 @@ class FakeClient:
                 <item><title>S&amp;P Unique Story 2</title><link>https://sp.example.com/2</link><description>S&amp;P description 2.</description></item>
             </channel></rss>
             """)
+        if "news.ycombinator.com/rss" in url:
+            return FakeResponse(text=feed_xml([
+                ("Hacker News Story 1", "https://news.ycombinator.com/item?id=1", "Technology discussion 1."),
+                ("Hacker News Story 2", "https://news.ycombinator.com/item?id=2", "Technology discussion 2."),
+            ]))
         if "cnbc.com" in url:
             return FakeResponse(text=read_fixture(self.fixtures_dir, "cnbc_feed.xml"))
         if "1004" in url or "bbc" in url or "skynews" in url:
@@ -59,21 +64,36 @@ class FakeClient:
 
     def post(self, url: str, *, json=None, data=None):
         self.posts.append((url, json, data))
-        if "localhost:11434" in url:
-            prompt = (json or {}).get("prompt", "")
-            item_count = prompt.count("\nDESC:")
-            lines = [f"Summary {idx}" for idx in range(1, item_count + 1)]
-            if "Market Outlook:" in prompt:
-                lines.append("Market Outlook: Stay selective.")
-            return FakeResponse(json_data={"response": "\n".join(lines)})
         return FakeResponse(json_data={"ok": True})
+
+
+class FakeSummarizer:
+    """Stand in for the agy per-item summarizer: one ``Summary N`` line per item."""
+
+    def __init__(self):
+        self.prompts: list[str] = []
+
+    def __call__(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        item_count = prompt.count("\nDESC:")
+        return "\n".join(f"Summary {idx}" for idx in range(1, item_count + 1))
+
+
+class FakeMarketSummarizer:
+    """Stand in for the dedicated agy S&P 500 outlook call."""
+
+    def __init__(self):
+        self.prompts: list[str] = []
+
+    def __call__(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        return "Lean <b>bullish</b> as AI momentum offsets rate fears; watch next week's Fed meeting."
 
 
 def make_config(news_story_limit: int = 2, news_candidate_limit: int = 6) -> AppConfig:
     return AppConfig(
         telegram_bot_token="mock_token",
         telegram_chat_id="mock_chat_id",
-        ollama_model_name="mock_model",
         school_cafe_id="mock_school",
         school_serving_line="mock_line",
         school_meal_type="mock_meal",
@@ -139,6 +159,13 @@ class RichNewsFakeClient(FakeClient):
                 ("Consumer sentiment falls on recession fears", "https://market.example.com/consumer", "Recession concerns rise."),
                 ("Travel stocks preview", "https://market.example.com/travel", "Sector feature."),
             ]))
+        if "news.ycombinator.com/rss" in url:
+            return FakeResponse(text=feed_xml([
+                ("Open source database adds AI search", "https://news.ycombinator.com/item?id=100", "Developers discuss AI and database performance."),
+                ("Python package manager improves install speed", "https://news.ycombinator.com/item?id=101", "A new release improves Python workflows."),
+                ("Show HN: Local-first notes app", "https://news.ycombinator.com/item?id=102", "A developer shares a local-first project."),
+                ("Ask HN: Debugging production latency", "https://news.ycombinator.com/item?id=103", "Engineers discuss latency and observability."),
+            ]))
         if "20910258" in url:
             return FakeResponse(text=feed_xml([
                 ("S&P 500 falls as inflation fears hit stocks", "https://sp.example.com/inflation", "Stocks fell."),
@@ -160,9 +187,12 @@ class RichNewsFakeClient(FakeClient):
 
 def test_pipeline_dry_run_builds_ordered_sections_without_sending(fixtures_dir, tmp_path):
     client = FakeClient(fixtures_dir)
+    market = FakeMarketSummarizer()
     pipeline = DailySummaryPipeline(
         config=make_config(),
         client=client,
+        summarizer=FakeSummarizer(),
+        market_summarizer=market,
         history_file=tmp_path / "history.json",
         sleep_fn=lambda _: None,
         now_fn=lambda: datetime(2026, 4, 27, 5, 45),
@@ -177,18 +207,27 @@ def test_pipeline_dry_run_builds_ordered_sections_without_sending(fixtures_dir, 
     assert "🇺🇸 US News" in titles
     assert "🌐 Global News" in titles
     assert "📈 Market Update" in titles
+    assert "💻 Hacker News" in titles
     assert "📊 S&P 500 Deep-Dive" in titles
     assert any("📍 Jersey Village, TX" in body for _, body in sections)
-    assert any("<b>Market Outlook:</b>" in body for _, body in sections)
-    assert not client.posts or all("localhost:11434" in post[0] for post in client.posts)
+    # The S&P outlook must come from the dedicated market call, not the canned fallback.
+    sp500_body = next(body for title, body in sections if title == "📊 S&P 500 Deep-Dive")
+    assert "<b>Market Outlook:</b>" in sp500_body
+    assert "AI momentum offsets rate fears" in sp500_body
+    assert len(market.prompts) == 1
+    assert client.posts == []
     assert not (tmp_path / "history.json").exists()
 
 
 def test_pipeline_selects_three_ranked_unique_stories_per_news_section(fixtures_dir, tmp_path):
     client = RichNewsFakeClient(fixtures_dir)
+    summarizer = FakeSummarizer()
+    market = FakeMarketSummarizer()
     pipeline = DailySummaryPipeline(
         config=make_config(news_story_limit=3, news_candidate_limit=8),
         client=client,
+        summarizer=summarizer,
+        market_summarizer=market,
         history_file=tmp_path / "history.json",
         sleep_fn=lambda _: None,
         now_fn=lambda: datetime(2026, 4, 27, 5, 45),
@@ -197,10 +236,14 @@ def test_pipeline_selects_three_ranked_unique_stories_per_news_section(fixtures_
 
     sections = dict(pipeline.run(dry_run=True, target_date=date(2026, 4, 27)))
 
-    for title in ["🇺🇸 US News", "🌐 Global News", "📈 Market Update", "📊 S&P 500 Deep-Dive"]:
+    for title in ["🇺🇸 US News", "🌐 Global News", "📈 Market Update", "💻 Hacker News", "📊 S&P 500 Deep-Dive"]:
         assert sections[title].count('- <a href="') == 3
 
     assert sections["🇺🇸 US News"].count("Shared US inflation story") == 1
     assert "Recipe column returns" not in sections["🇺🇸 US News"]
-    assert "<b>Market Outlook:</b>" in sections["📊 S&P 500 Deep-Dive"]
-    assert all((post[1] or {}).get("prompt", "").count("\nDESC:") <= 3 for post in client.posts)
+    assert "Open source database adds AI search" in sections["💻 Hacker News"]
+    # The dedicated market summarizer was used exactly once and drives the rendered outlook.
+    assert len(market.prompts) == 1
+    assert market.prompts[0].count("\nDESC:") == 3
+    assert "AI momentum offsets rate fears" in sections["📊 S&P 500 Deep-Dive"]
+    assert all(prompt.count("\nDESC:") <= 3 for prompt in summarizer.prompts)

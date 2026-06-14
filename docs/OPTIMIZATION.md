@@ -3,7 +3,7 @@
 ## 🔍 Bottleneck Analysis
 Based on real-time timing data:
 - **School Menu / Weather:** < 1s (Negligible).
-- **AI Summarization (Ollama/Qwen3.5:4b):** ~270s (4.5 minutes) per news section.
+- **AI Summarization (Antigravity `agy` CLI):** a few seconds per news section with the fast model (`Gemini 3.5 Flash (Low)`); the dedicated S&P 500 assessment uses a stronger model (`Gemini 3.1 Pro (Low)`, ~10s). Historically the local Ollama backend took ~270s per section.
 - **Total Potential Runtime:** ~18-20 minutes (Sequential processing of 4 AI tasks).
 
 ## 🚀 Optimization Strategy: Parallel Execution
@@ -34,4 +34,4 @@ Use temporary files (`mktemp`) to store summaries from background subshells, as 
 
 ## 📈 Expected Result
 - **Total Runtime:** ~5 minutes (a 75% improvement).
-- **Resource Usage:** Parallel `ollama` requests will be queued or handled concurrently depending on GPU/system memory, but for a 4B model, concurrent execution is generally feasible on modern hardware.
+- **Resource Usage:** Each section spawns a concurrent `agy` CLI process (a cloud round-trip rather than a local GPU request); the section threads run them in parallel, so wall-clock is bounded by the slowest single call.

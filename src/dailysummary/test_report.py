@@ -8,8 +8,7 @@ from pathlib import Path
 import httpx
 
 from dailysummary.config import AppConfig
-from dailysummary.constants import DEFAULT_OLLAMA_BASE_URL
-from dailysummary.services.ollama import build_ollama_payload, clean_ollama_response, generate_text
+from dailysummary.services.antigravity import AntigravitySummarizer, SummarizeFn, clean_response
 from dailysummary.services.telegram import send_telegram
 
 
@@ -35,24 +34,28 @@ def send_test_report(
     *,
     pytest_args: list[str] | None = None,
     dry_run: bool = False,
-    ollama_url: str = DEFAULT_OLLAMA_BASE_URL,
+    summarizer: SummarizeFn | None = None,
 ) -> tuple[int, str]:
     exit_code, test_output = run_pytest(pytest_args)
     status = "✅ ALL TESTS PASSED" if exit_code == 0 else "❌ TESTS FAILED"
     prompt = build_test_report_prompt(test_output)
 
+    summarizer = summarizer or AntigravitySummarizer(
+        model=config.agy_model, binary=config.agy_bin, timeout=config.agy_timeout
+    )
+    try:
+        summary = clean_response(summarizer(prompt))
+    except Exception:
+        summary = ""
+    if not summary:
+        summary = clean_response(test_output[-3500:])
+
+    if dry_run:
+        return exit_code, f"🔬 Weekly Test Report: {status}\n\n{summary}"
+
     with httpx.Client() as client:
-        payload = build_ollama_payload(prompt, config)
-        try:
-            summary = generate_text(client, ollama_url, payload)
-        except Exception:
-            summary = clean_ollama_response(test_output[-3500:])
-
-        if dry_run:
-            return exit_code, f"🔬 Weekly Test Report: {status}\n\n{summary}"
-
         send_telegram(client, config, f"🔬 Weekly Test Report: {status}", summary)
-        return exit_code, summary
+    return exit_code, summary
 
 
 def build_parser() -> argparse.ArgumentParser:

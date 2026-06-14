@@ -12,8 +12,8 @@ import httpx
 from dailysummary.config import AppConfig
 from dailysummary.constants import (
     DEFAULT_HISTORY_FILE,
-    DEFAULT_OLLAMA_BASE_URL,
     NEWS_FEEDS_GLOBAL,
+    NEWS_FEEDS_HACKER_NEWS,
     NEWS_FEEDS_MARKET,
     NEWS_FEEDS_SP500,
     NEWS_FEEDS_US,
@@ -23,9 +23,15 @@ from dailysummary.constants import (
 )
 from dailysummary.formatting.html import escape_html_text, sanitize_summary_text
 from dailysummary.models import RSSRecord
+from dailysummary.services.antigravity import (
+    AntigravitySummarizer,
+    SummarizeFn,
+    clean_response,
+    market_outlook_prompt,
+    summarize_records_prompt,
+)
 from dailysummary.services.dedupe import apply_global_section_dedupe
 from dailysummary.services.history import cleanup_old_logs, log_benchmark_to_json, log_to_json
-from dailysummary.services.ollama import build_ollama_payload, generate_text, summarize_records_prompt
 from dailysummary.services.pollen import fetch_pollen_data
 from dailysummary.services.rss import parse_rss_items, select_impactful_records
 from dailysummary.services.schoolcafe import fetch_schoolcafe_menu
@@ -52,10 +58,21 @@ class DailySummaryPipeline:
         default_factory=lambda: httpx.Client(timeout=httpx.Timeout(180.0, connect=10.0))
     )
     history_file: Path = field(default_factory=lambda: Path(DEFAULT_HISTORY_FILE))
-    ollama_url: str = DEFAULT_OLLAMA_BASE_URL
+    summarizer: SummarizeFn | None = None
+    market_summarizer: SummarizeFn | None = None
     sleep_fn: SleepFn | None = None
     now_fn: Callable[[], datetime] = datetime.now
     time_fn: Callable[[], float] = time
+
+    def __post_init__(self) -> None:
+        if self.summarizer is None:
+            self.summarizer = AntigravitySummarizer(
+                model=self.config.agy_model, binary=self.config.agy_bin, timeout=self.config.agy_timeout
+            )
+        if self.market_summarizer is None:
+            self.market_summarizer = AntigravitySummarizer(
+                model=self.config.agy_market_model, binary=self.config.agy_bin, timeout=self.config.agy_timeout
+            )
 
     def fetch_rss_records(self, url: str, limit: int | None = None) -> list[RSSRecord]:
         response = self.client.get(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -77,11 +94,19 @@ class DailySummaryPipeline:
             diversity_limit=diversity_limit or self.config.news_story_limit,
         )
 
-    def summarize_records(self, records: list[RSSRecord], is_sp500: bool = False) -> list[str]:
-        prompt = summarize_records_prompt(records, is_sp500=is_sp500)
-        payload = build_ollama_payload(prompt, self.config)
-        response_text = generate_text(self.client, self.ollama_url, payload)
+    def summarize_records(self, records: list[RSSRecord]) -> list[str]:
+        prompt = summarize_records_prompt(records)
+        response_text = clean_response(self.summarizer(prompt))
         return [line.strip() for line in response_text.splitlines() if line.strip()]
+
+    def assess_market_outlook(self, records: list[RSSRecord]) -> str:
+        """Run a focused, stronger-model agy pass for a pointed S&P 500 outlook.
+
+        Returns a single-line assessment (empty on failure so the caller falls back to
+        :meth:`extract_market_outlook`).
+        """
+        outlook = clean_response(self.market_summarizer(market_outlook_prompt(records)))
+        return " ".join(line.strip() for line in outlook.splitlines() if line.strip())
 
     @staticmethod
     def format_weather_section(weather_raw: str, pollen_raw: str, allergens_raw: str) -> str:
@@ -101,7 +126,13 @@ class DailySummaryPipeline:
             "and policy risk before making short-term moves."
         )
 
-    def format_news_with_links(self, records: list[RSSRecord], summaries: list[str], is_sp500: bool) -> str:
+    def format_news_with_links(
+        self,
+        records: list[RSSRecord],
+        summaries: list[str],
+        is_sp500: bool,
+        market_outlook: str | None = None,
+    ) -> str:
         summary_lines = []
         raw_url_block = False
         if summaries and isinstance(summaries[0], str):
@@ -122,7 +153,11 @@ class DailySummaryPipeline:
             output_lines.append(sanitize_summary_text(summary))
 
         if is_sp500:
-            output_lines.append(f"<b>Market Outlook:</b> {self.extract_market_outlook(summaries)}")
+            if market_outlook:
+                outlook_html = sanitize_summary_text(market_outlook)
+            else:
+                outlook_html = self.extract_market_outlook(summaries)
+            output_lines.append(f"<b>Market Outlook:</b> {outlook_html}")
         return "\n".join(output_lines).strip()
 
     def _maybe_wait_for_flush(self) -> None:
@@ -171,9 +206,11 @@ class DailySummaryPipeline:
         )
         step_times["Weather & Allergy"] = int(self.time_fn()) - weather_start
 
-        feeds = [NEWS_FEEDS_US, NEWS_FEEDS_GLOBAL, NEWS_FEEDS_MARKET]
-        section_records: list[list[RSSRecord]] = [[], [], [], []]
-        section_summaries: list[list[str]] = [[], [], [], []]
+        feeds = [NEWS_FEEDS_US, NEWS_FEEDS_GLOBAL, NEWS_FEEDS_MARKET, NEWS_FEEDS_HACKER_NEWS]
+        sp500_index = len(feeds)
+        section_count = len(feeds) + 1
+        section_records: list[list[RSSRecord]] = [[] for _ in range(section_count)]
+        section_summaries: list[list[str]] = [[] for _ in range(section_count)]
 
         def build_news_candidates(index: int, feed_group: list[str], is_sp500: bool = False):
             start = int(self.time_fn())
@@ -187,9 +224,9 @@ class DailySummaryPipeline:
             name = f"News: {SECTION_TITLES[index]}" if not is_sp500 else "S&P 500"
             return index, records, int(self.time_fn()) - start, name
 
-        with ThreadPoolExecutor(max_workers=4) as executor:
+        with ThreadPoolExecutor(max_workers=section_count) as executor:
             futures = [executor.submit(build_news_candidates, i, feed_group, False) for i, feed_group in enumerate(feeds)]
-            futures.append(executor.submit(build_news_candidates, 3, NEWS_FEEDS_SP500, True))
+            futures.append(executor.submit(build_news_candidates, sp500_index, NEWS_FEEDS_SP500, True))
             for future in futures:
                 index, records, duration, name = future.result()
                 section_records[index] = records
@@ -200,23 +237,36 @@ class DailySummaryPipeline:
 
         def summarize_news_section(index: int, is_sp500: bool = False):
             start = int(self.time_fn())
-            summaries = self.summarize_records(section_records[index], is_sp500=is_sp500) if section_records[index] else []
+            records = section_records[index]
+            summaries = self.summarize_records(records) if records else []
+            outlook = self.assess_market_outlook(records) if (is_sp500 and records) else None
             name = f"News: {SECTION_TITLES[index]}" if not is_sp500 else "S&P 500"
-            return index, summaries, int(self.time_fn()) - start, name
+            return index, summaries, outlook, int(self.time_fn()) - start, name
 
-        with ThreadPoolExecutor(max_workers=4) as executor:
+        market_outlook: str | None = None
+        with ThreadPoolExecutor(max_workers=section_count) as executor:
             futures = [executor.submit(summarize_news_section, i, False) for i in range(len(feeds))]
-            futures.append(executor.submit(summarize_news_section, 3, True))
+            futures.append(executor.submit(summarize_news_section, sp500_index, True))
             for future in futures:
-                index, summaries, duration, name = future.result()
+                index, summaries, outlook, duration, name = future.result()
                 section_summaries[index] = summaries
+                if index == sp500_index:
+                    market_outlook = outlook
                 step_times[name] = step_times.get(name, 0) + duration
 
         for idx, title in enumerate(SECTION_TITLES):
             if section_records[idx]:
                 buffer.add(title, self.format_news_with_links(section_records[idx], section_summaries[idx], False))
-        if section_records[3]:
-            buffer.add("📊 S&P 500 Deep-Dive", self.format_news_with_links(section_records[3], section_summaries[3], True))
+        if section_records[sp500_index]:
+            buffer.add(
+                "📊 S&P 500 Deep-Dive",
+                self.format_news_with_links(
+                    section_records[sp500_index],
+                    section_summaries[sp500_index],
+                    True,
+                    market_outlook=market_outlook,
+                ),
+            )
 
         total_duration = int(self.time_fn()) - total_start
         step_times["total_duration"] = total_duration

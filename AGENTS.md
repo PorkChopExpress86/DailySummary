@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repository is a Python automation project that builds and sends a daily Telegram briefing using RSS sources, SchoolCafe, weather/pollen data, and Ollama summaries.
+This repository is a Python automation project that builds and sends a daily Telegram briefing using RSS sources, SchoolCafe, weather/pollen data, and Antigravity (`agy`) CLI summaries.
 
 ## Fast start for agents
 
@@ -14,9 +14,11 @@ This repository is a Python automation project that builds and sends a daily Tel
 - `.env` at repo root is required by the Python CLI entrypoints.
 - Common required variables include:
   - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
-  - `OLLAMA_MODEL_NAME`
   - `SCHOOL_CAFE_ID`, `SCHOOL_SERVING_LINE`, `SCHOOL_MEAL_TYPE`
   - `USER_ZIP_CODE`
+- News/test summaries call the Antigravity CLI (`agy`), which must be installed and
+  authenticated for the user that runs the briefing. Model selection is optional via
+  `AGY_MODEL`, `AGY_MARKET_MODEL`, and `AGY_TIMEOUT` (see `.env.example`).
 - Never print or commit secrets from `.env`.
 
 ## Project map

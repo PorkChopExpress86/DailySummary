@@ -6,6 +6,8 @@ After=network-online.target
 [Service]
 Type=oneshot
 WorkingDirectory=/home/specter/scripts/DailySummary
+# Ensure the Antigravity CLI (installed in ~/.local/bin) resolves for the summarizer.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=/home/specter/scripts/DailySummary/.venv/bin/daily-summary-test-report tests/python
 
 [Install]

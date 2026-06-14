@@ -22,9 +22,9 @@ When adding a new RSS feed:
 - **Allergy (HoustonPollen):** If the feed structure changes, update `src/dailysummary/services/pollen.py` and fixtures.
 
 ### 3. Tuning AI Summarization
-- **Prompting:** `src/dailysummary/services/ollama.py` contains the Ollama prompt helpers.
+- **Prompting:** `src/dailysummary/services/antigravity.py` contains the `agy` prompt helpers (`summarize_records_prompt`, `market_outlook_prompt`) and the `AntigravitySummarizer` CLI wrapper.
 - **Formatting:** Ensure the prompt explicitly asks for `<a>` tags and `<b>` tags for Telegram HTML compatibility.
-- **Model:** If summarization is slow or hallucinating, suggest changing `OLLAMA_MODEL_NAME` in `.env`.
+- **Model:** If summarization is slow or hallucinating, change `AGY_MODEL` (per-item) or `AGY_MARKET_MODEL` (S&P 500 outlook) in `.env`. Names must match `agy models` output verbatim.
 
 ### 4. Scheduling & Systemd
 - **Service:** `daily-summary.service` (User unit).
@@ -36,4 +36,4 @@ When adding a new RSS feed:
 ## ⚠️ Safety Guardrails
 - **.env Protection:** Never print the full contents of `.env` to logs.
 - **Sanitization:** Always sanitize strings before passing them to `curl --data-urlencode` for Telegram.
-- **Dependency Check:** Ensure `.venv` is installed with `pip install -e .[dev]` and Ollama is available before live execution.
+- **Dependency Check:** Ensure `.venv` is installed with `pip install -e .[dev]` and the `agy` CLI is installed and authenticated for the running user before live execution.

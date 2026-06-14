@@ -10,30 +10,32 @@ from dotenv import load_dotenv
 REQUIRED_ENV_VARS = (
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_CHAT_ID",
-    "OLLAMA_MODEL_NAME",
     "SCHOOL_CAFE_ID",
     "SCHOOL_SERVING_LINE",
     "SCHOOL_MEAL_TYPE",
     "USER_ZIP_CODE",
 )
 
+# Antigravity (`agy`) CLI model names. Must match `agy models` output verbatim.
+# Fast/low tiers keep the morning briefing latency low while staying accurate.
+DEFAULT_AGY_MODEL = "Gemini 3.5 Flash (Low)"
+# A stronger model is reserved for the focused S&P 500 market assessment.
+DEFAULT_AGY_MARKET_MODEL = "Gemini 3.1 Pro (Low)"
+
 
 @dataclass(slots=True, frozen=True)
 class AppConfig:
     telegram_bot_token: str
     telegram_chat_id: str
-    ollama_model_name: str
     school_cafe_id: str
     school_serving_line: str
     school_meal_type: str
     user_zip_code: str
     weather_user_agent: str = "DailySummary/1.0 (contact: local-script)"
-    ollama_num_ctx: int = 8192
-    ollama_num_predict: int = 160
-    ollama_temperature: float = 0.2
-    ollama_top_p: float = 0.8
-    ollama_top_k: int = 10
-    ollama_think: str = "true"
+    agy_bin: str = "agy"
+    agy_model: str = DEFAULT_AGY_MODEL
+    agy_market_model: str = DEFAULT_AGY_MARKET_MODEL
+    agy_timeout: int = 330
     news_story_limit: int = 3
     news_candidate_limit: int = 12
     force_flush: bool = False
@@ -54,7 +56,6 @@ class AppConfig:
         return cls(
             telegram_bot_token=os.environ["TELEGRAM_BOT_TOKEN"],
             telegram_chat_id=os.environ["TELEGRAM_CHAT_ID"],
-            ollama_model_name=os.environ["OLLAMA_MODEL_NAME"],
             school_cafe_id=os.environ["SCHOOL_CAFE_ID"],
             school_serving_line=os.environ["SCHOOL_SERVING_LINE"],
             school_meal_type=os.environ["SCHOOL_MEAL_TYPE"],
@@ -62,12 +63,10 @@ class AppConfig:
             weather_user_agent=os.getenv(
                 "WEATHER_USER_AGENT", "DailySummary/1.0 (contact: local-script)"
             ),
-            ollama_num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "8192")),
-            ollama_num_predict=int(os.getenv("OLLAMA_NUM_PREDICT", "160")),
-            ollama_temperature=float(os.getenv("OLLAMA_TEMPERATURE", "0.2")),
-            ollama_top_p=float(os.getenv("OLLAMA_TOP_P", "0.8")),
-            ollama_top_k=int(os.getenv("OLLAMA_TOP_K", "10")),
-            ollama_think=os.getenv("OLLAMA_THINK", "true"),
+            agy_bin=os.getenv("AGY_BIN", "agy"),
+            agy_model=os.getenv("AGY_MODEL", DEFAULT_AGY_MODEL),
+            agy_market_model=os.getenv("AGY_MARKET_MODEL", DEFAULT_AGY_MARKET_MODEL),
+            agy_timeout=int(os.getenv("AGY_TIMEOUT", "330")),
             news_story_limit=news_story_limit,
             news_candidate_limit=max(news_story_limit, news_candidate_limit),
             force_flush=os.getenv("FORCE_FLUSH", "false").lower() == "true",
