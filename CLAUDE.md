@@ -51,9 +51,9 @@ src/dailysummary/
 
 **Data flow:** RSS feeds fetched in parallel threads → `select_impactful_records` ranks and dedupes per-section → global cross-section dedupe → `summarize_records` calls `agy` CLI → `format_news_with_links` renders Telegram HTML → `flush_buffer` waits until 05:45 then sends.
 
-**Summarization:** Two `agy` models run concurrently per news cycle:
-- `Gemini 3.5 Flash (Low)` — per-item summaries (fast, ~4s, returns exactly N lines in order)
-- `Gemini 3.1 Pro (Low)` — dedicated S&P 500 market assessment (directional bias + driver + risk + what to watch)
+**Summarization:** Both `agy` calls use `Gemini 3.5 Flash (Medium)`:
+- `summarizer` — per-item article summaries (returns exactly N lines in order)
+- `market_summarizer` — dedicated S&P 500 market assessment (directional bias + driver + risk + what to watch)
 
 **Section order** is deterministic: School Menu → Weather & Allergy → US News → Global News → Market Update → Hacker News → S&P 500 Deep-Dive. Controlled by `SECTION_TITLES` in `constants.py` and `ReportBuffer`.
 

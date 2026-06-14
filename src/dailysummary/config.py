@@ -17,10 +17,8 @@ REQUIRED_ENV_VARS = (
 )
 
 # Antigravity (`agy`) CLI model names. Must match `agy models` output verbatim.
-# Fast/low tiers keep the morning briefing latency low while staying accurate.
-DEFAULT_AGY_MODEL = "Gemini 3.5 Flash (Low)"
-# A stronger model is reserved for the focused S&P 500 market assessment.
-DEFAULT_AGY_MARKET_MODEL = "Gemini 3.1 Pro (Low)"
+DEFAULT_AGY_MODEL = "Gemini 3.5 Flash (Medium)"
+DEFAULT_AGY_MARKET_MODEL = "Gemini 3.5 Flash (Medium)"
 
 
 @dataclass(slots=True, frozen=True)
