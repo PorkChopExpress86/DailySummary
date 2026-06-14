@@ -4,6 +4,10 @@ Newest first. Only records decisions, dead ends, and constraints not obvious fro
 
 ---
 
+## 2026-06-14 — Switched all agy calls to Gemini 3.5 Flash (Medium)
+
+Both `DEFAULT_AGY_MODEL` and `DEFAULT_AGY_MARKET_MODEL` in `config.py` changed from their original values (`Flash (Low)` and `Pro (Low)`) to `Gemini 3.5 Flash (Medium)`. The two-model split was removed in favour of a single consistent model for all summarization including the S&P 500 market assessment.
+
 ## 2026-06-14 — Replaced Ollama with Antigravity (agy) CLI
 
 Summarization was previously done via local Ollama HTTP API (`services/ollama.py`). Replaced entirely with `AntigravitySummarizer` in `services/antigravity.py`, which shells out to `agy -p <prompt> --model <model>`. The High-tier models (`Gemini 3.5 Flash (High)`, `Gemini 3.1 Pro (High)`) were tested and rejected — both exceeded 200s per call. Settled on `Gemini 3.5 Flash (Low)` (~4s, N-lines-in-order contract confirmed) for per-item summaries and `Gemini 3.1 Pro (Low)` (~11s) for a dedicated S&P 500 market assessment run. Auth proved `$HOME`-dependent only, so no credentials need to be threaded through the environment. The systemd units required an explicit `Environment=PATH=%h/.local/bin:…` because agy is not on the default stripped PATH.
