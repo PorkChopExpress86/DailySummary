@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 from dailysummary.config import AppConfig
 from dailysummary.services.antigravity import AntigravitySummarizer, clean_response
-from dailysummary.services.history import log_benchmark_to_json, log_to_json
+from dailysummary.services.history import load_sent_urls, log_benchmark_to_json, log_to_json
 from dailysummary.services.pollen import parse_pollen_feed
 from dailysummary.services.schoolcafe import format_schoolcafe_menu
 from dailysummary.services.telegram import build_telegram_message
@@ -112,6 +112,34 @@ def test_parse_pollen_feed_skips_channel_title_and_description():
 
 def test_build_telegram_message_formats_html_header():
     assert build_telegram_message("Header", "Body") == "<b>Header</b>\n\nBody"
+
+
+def test_load_sent_urls_returns_normalized_urls_within_window(tmp_path: Path):
+    history_file = tmp_path / "history.json"
+    now = 1_000_000
+    # Recent entry with a news link (tracking param should be stripped)
+    log_to_json(
+        history_file,
+        "🇺🇸 US News",
+        '- <a href="https://example.com/story?utm_source=rss">Title</a>\nSummary.',
+        timestamp=now - 3600,
+    )
+    # Old entry beyond the 14-day window — should be excluded
+    log_to_json(
+        history_file,
+        "🌐 Global News",
+        '- <a href="https://example.com/old-story">Old</a>\nOld summary.',
+        timestamp=now - (15 * 24 * 3600),
+    )
+
+    sent = load_sent_urls(history_file, lookback_days=14, now_timestamp=now)
+
+    assert "https://example.com/story" in sent
+    assert "https://example.com/old-story" not in sent
+
+
+def test_load_sent_urls_returns_empty_when_no_history(tmp_path: Path):
+    assert load_sent_urls(tmp_path / "missing.json") == frozenset()
 
 
 def test_history_logging_and_benchmark_json(tmp_path: Path):

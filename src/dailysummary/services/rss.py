@@ -203,6 +203,7 @@ def select_impactful_records(
     *,
     section: str = "general",
     diversity_limit: int | None = None,
+    exclude_urls: frozenset[str] = frozenset(),
 ) -> list[RSSRecord]:
     if limit <= 0:
         return []
@@ -214,6 +215,8 @@ def select_impactful_records(
 
     for source_index, group in enumerate(groups):
         for position, record in enumerate(group):
+            if exclude_urls and normalize_url_key(record.link) in exclude_urls:
+                continue
             raw_candidates.append((record, source_index, position))
             title_key = normalize_title_key(record.title)
             url_key = normalize_url_key(record.link)

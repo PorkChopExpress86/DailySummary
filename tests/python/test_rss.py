@@ -68,6 +68,23 @@ def test_select_impactful_records_prefers_major_lower_position_story():
     assert len(selected) == 2
 
 
+def test_select_impactful_records_excludes_previously_sent_urls():
+    records = [
+        RSSRecord("Stale rates story", "https://example.com/rates", "Federal Reserve rates update."),
+        RSSRecord("Fresh inflation story", "https://example.com/inflation", "New CPI data released."),
+        RSSRecord("Fresh oil story", "https://example.com/oil", "Oil prices moved after supply concerns."),
+    ]
+    # Rates story was sent yesterday — should be skipped, refilling from remaining candidates
+    sent_yesterday = frozenset(["https://example.com/rates"])
+
+    selected = select_impactful_records(
+        [records], limit=2, section="general", diversity_limit=2, exclude_urls=sent_yesterday
+    )
+
+    assert all(r.link != "https://example.com/rates" for r in selected)
+    assert len(selected) == 2
+
+
 def test_select_impactful_records_dedupes_and_refills_from_candidates():
     source_a = [
         RSSRecord("Shared inflation story", "https://example.com/shared?utm_source=rss", "Duplicate."),

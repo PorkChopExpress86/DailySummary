@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+import html as html_lib
 import json
+import re
 from pathlib import Path
 from time import time
+
+from dailysummary.services.dedupe import normalize_url_key
+
+
+_HREF_RE = re.compile(r'href="([^"]+)"')
 
 
 def _load_log(path: Path) -> list[dict]:
@@ -53,6 +60,30 @@ def log_benchmark_to_json(
         }
     )
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+def load_sent_urls(
+    path: Path, lookback_days: int = 14, now_timestamp: int | None = None
+) -> frozenset[str]:
+    """Return normalized URLs that were sent within the lookback window.
+
+    Used by the pipeline to exclude already-seen articles from today's candidate
+    pool so the same story is not sent on consecutive days.
+    """
+    if not path.exists():
+        return frozenset()
+    if now_timestamp is None:
+        now_timestamp = int(time())
+    cutoff = now_timestamp - (lookback_days * 24 * 60 * 60)
+    urls: set[str] = set()
+    for entry in _load_log(path):
+        if entry.get("timestamp", 0) <= cutoff:
+            continue
+        for raw_url in _HREF_RE.findall(entry.get("content", "")):
+            normalized = normalize_url_key(html_lib.unescape(raw_url))
+            if normalized:
+                urls.add(normalized)
+    return frozenset(urls)
 
 
 def cleanup_old_logs(path: Path, now_timestamp: int | None = None, keep_days: int = 30) -> None:

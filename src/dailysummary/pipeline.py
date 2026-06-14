@@ -31,7 +31,7 @@ from dailysummary.services.antigravity import (
     summarize_records_prompt,
 )
 from dailysummary.services.dedupe import apply_global_section_dedupe
-from dailysummary.services.history import cleanup_old_logs, log_benchmark_to_json, log_to_json
+from dailysummary.services.history import cleanup_old_logs, load_sent_urls, log_benchmark_to_json, log_to_json
 from dailysummary.services.pollen import fetch_pollen_data
 from dailysummary.services.rss import parse_rss_items, select_impactful_records
 from dailysummary.services.schoolcafe import fetch_schoolcafe_menu
@@ -85,6 +85,7 @@ class DailySummaryPipeline:
         *,
         section: str = "general",
         diversity_limit: int | None = None,
+        exclude_urls: frozenset[str] = frozenset(),
     ) -> list[RSSRecord]:
         record_groups = [self.fetch_rss_records(url, limit=limit) for url in feed_urls]
         return select_impactful_records(
@@ -92,6 +93,7 @@ class DailySummaryPipeline:
             limit or self.config.news_candidate_limit,
             section=section,
             diversity_limit=diversity_limit or self.config.news_story_limit,
+            exclude_urls=exclude_urls,
         )
 
     def summarize_records(self, records: list[RSSRecord]) -> list[str]:
@@ -189,6 +191,8 @@ class DailySummaryPipeline:
         step_times: dict[str, int] = {}
         total_start = int(self.time_fn())
 
+        previously_sent_urls = load_sent_urls(self.history_file)
+
         school_start = int(self.time_fn())
         if target_date.isoweekday() < 6:
             school_menu = fetch_schoolcafe_menu(self.client, self.config, target_date)
@@ -220,6 +224,7 @@ class DailySummaryPipeline:
                 limit=self.config.news_candidate_limit,
                 section=section_name,
                 diversity_limit=self.config.news_story_limit,
+                exclude_urls=previously_sent_urls,
             )
             name = f"News: {SECTION_TITLES[index]}" if not is_sp500 else "S&P 500"
             return index, records, int(self.time_fn()) - start, name

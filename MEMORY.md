@@ -4,6 +4,10 @@ Newest first. Only records decisions, dead ends, and constraints not obvious fro
 
 ---
 
+## 2026-06-14 — Cross-day URL deduplication to prevent stale articles repeating
+
+Analysis of `history.json` showed S&P 500 and Market sections were repeating 20–42% of the same URLs on consecutive days because CNBC/NYT articles linger at the top of RSS feeds. Added `load_sent_urls()` to `services/history.py` (extracts normalized URLs from history entries within a 14-day window) and `exclude_urls` param to `select_impactful_records()` in `services/rss.py`. The pipeline loads sent URLs once per run at the start of `build_report` and passes the frozenset through `fetch_section_records` so previously-seen articles are skipped before candidate scoring.
+
 ## 2026-06-14 — Switched all agy calls to Gemini 3.5 Flash (Medium)
 
 Both `DEFAULT_AGY_MODEL` and `DEFAULT_AGY_MARKET_MODEL` in `config.py` changed from their original values (`Flash (Low)` and `Pro (Low)`) to `Gemini 3.5 Flash (Medium)`. The two-model split was removed in favour of a single consistent model for all summarization including the S&P 500 market assessment.
