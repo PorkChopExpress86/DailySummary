@@ -4,6 +4,10 @@ Newest first. Only records decisions, dead ends, and constraints not obvious fro
 
 ---
 
+## 2026-06-14 — Weather report trimmed to headline-only, 3 periods
+
+Each weather period was emitting a full `detailedForecast` paragraph (~3 sentences) that restated information already in the headline (condition, temp, precip %, wind). Removed the detail entirely from `format_weather_period` in `services/weather.py` and also removed the now-dead `_clean_detail_sentence` helper. Default period count dropped from 4 to 3 (Today / Tonight / Tomorrow) — the fourth period (Tomorrow Night) added little morning-briefing value.
+
 ## 2026-06-14 — Cross-day URL deduplication to prevent stale articles repeating
 
 Analysis of `history.json` showed S&P 500 and Market sections were repeating 20–42% of the same URLs on consecutive days because CNBC/NYT articles linger at the top of RSS feeds. Added `load_sent_urls()` to `services/history.py` (extracts normalized URLs from history entries within a 14-day window) and `exclude_urls` param to `select_impactful_records()` in `services/rss.py`. The pipeline loads sent URLs once per run at the start of `build_report` and passes the frozenset through `fetch_section_records` so previously-seen articles are skipped before candidate scoring.
