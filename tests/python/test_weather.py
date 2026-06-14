@@ -52,10 +52,10 @@ def test_fetch_weather_gov_forecast_uses_zip_77040(fixtures_dir):
 
     assert "📍 Jersey Village, TX" in output
     assert "<b>Today:</b> Chance Showers And Thunderstorms then Mostly Sunny, 88°F, Precip 40%, Wind SE 5 to 10 mph" in output
-    assert "Heat index values as high as 96." in output
     assert "<b>Tonight:</b> Partly Cloudy, 74°F, Precip 10%, Wind SE 5 mph" in output
     assert "<b>Monday:</b> Mostly Sunny then Slight Chance Showers And Thunderstorms, 90°F, Precip 20%, Wind S 5 to 10 mph" in output
-    assert "<b>Monday Night:</b> Partly Cloudy, 75°F, Precip 0%, Wind S 5 mph" in output
+    assert "Monday Night" not in output
+    assert "Heat index values" not in output
 
 
 def test_format_weather_periods_skips_invalid_periods_and_handles_missing_details():

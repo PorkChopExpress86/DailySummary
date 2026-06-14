@@ -14,26 +14,17 @@ def _precipitation_value(period: dict) -> int:
     return int(precip)
 
 
-def _clean_detail_sentence(text: str | None) -> str:
-    if not text:
-        return ""
-    return " ".join(text.split()).strip()
-
 
 def format_weather_period(period: dict) -> str:
-    headline = (
+    return (
         f"<b>{period.get('name')}:</b> {period.get('shortForecast')}, "
         f"{period.get('temperature')}°{period.get('temperatureUnit')}, "
         f"Precip {_precipitation_value(period)}%, "
         f"Wind {period.get('windDirection')} {period.get('windSpeed')}"
     )
-    detail = _clean_detail_sentence(period.get("detailedForecast"))
-    if detail:
-        return f"{headline}\n  {detail}"
-    return headline
 
 
-def format_weather_periods(periods: list[dict], limit: int = 4) -> list[str]:
+def format_weather_periods(periods: list[dict], limit: int = 3) -> list[str]:
     output: list[str] = []
     for period in periods[:limit]:
         if not period.get("name") or not period.get("shortForecast"):
