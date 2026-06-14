@@ -1,0 +1,29 @@
+# Memory — DailySummary Decision Log
+
+Newest first. Only records decisions, dead ends, and constraints not obvious from code or git log.
+
+---
+
+## 2026-06-14 — Replaced Ollama with Antigravity (agy) CLI
+
+Summarization was previously done via local Ollama HTTP API (`services/ollama.py`). Replaced entirely with `AntigravitySummarizer` in `services/antigravity.py`, which shells out to `agy -p <prompt> --model <model>`. The High-tier models (`Gemini 3.5 Flash (High)`, `Gemini 3.1 Pro (High)`) were tested and rejected — both exceeded 200s per call. Settled on `Gemini 3.5 Flash (Low)` (~4s, N-lines-in-order contract confirmed) for per-item summaries and `Gemini 3.1 Pro (Low)` (~11s) for a dedicated S&P 500 market assessment run. Auth proved `$HOME`-dependent only, so no credentials need to be threaded through the environment. The systemd units required an explicit `Environment=PATH=%h/.local/bin:…` because agy is not on the default stripped PATH.
+
+## 2026-06-13 — Added Hacker News section
+
+Added `NEWS_FEEDS_HACKER_NEWS` and a fourth section (`💻 Hacker News`) alongside existing US/Global/Market/S&P 500 sections. Section count is now dynamic (`len(feeds) + 1`) so adding future sections doesn't require touching thread pool sizes or index literals.
+
+## 2026-06-13 — S&P 500 gets dedicated market_summarizer call
+
+The S&P 500 section makes two concurrent agy calls: one for per-story summaries (same fast model as all sections) and one dedicated `assess_market_outlook` call using the stronger Pro model. The outlook call returns a single prose block with directional bias, dominant driver, flip risk, and a concrete watchpoint. Falls back to `extract_market_outlook` (scans summaries for a "Market Outlook:" line) if the dedicated call returns empty.
+
+## 2026-06-xx — Python rewrite replaces Bash runtime
+
+All logic migrated from a Bash script to a typed Python package under `src/dailysummary/`. Key design choices: `DailySummaryPipeline` is a frozen dataclass with injectable `summarizer`, `market_summarizer`, `sleep_fn`, `now_fn`, and `time_fn` for deterministic testing without live HTTP. `ReportBuffer` enforces section ordering. HTML is rendered once and sanitized exactly once per string (`sanitize_summary_text` must not be called twice — double-escapes `&`).
+
+## 2026-06-xx — Story ranking and candidate pool
+
+`select_impactful_records` in `services/rss.py` pulls a larger candidate pool (`NEWS_CANDIDATE_LIMIT`, default 12) then ranks and trims to `NEWS_STORY_LIMIT` (default 3). This was added after early runs showed the raw top-N from any single feed produced repetitive or low-impact results. Global cross-section deduplication (`apply_global_section_dedupe`) runs after all feeds are fetched to prevent the same story appearing in multiple sections.
+
+## 2026-06-xx — Flush waits until 05:45 by design
+
+The timer fires at 05:30 to allow RSS feeds time to update. `flush_buffer` then blocks until 05:45 before sending. `FORCE_FLUSH=true` bypasses this for manual runs and `--dry-run` skips the wait entirely.
