@@ -100,14 +100,31 @@ def test_parse_pollen_feed_skips_channel_title_and_description():
     <rss><channel>
       <title>Houston Pollen</title>
       <description>Channel description</description>
-      <item><title>Oak: High</title><description><![CDATA[Grass is elevated. Ragweed is moderate. Mold is low.]]></description></item>
+      <item><title>May 15 26: report. Pollen: High</title><description><![CDATA[Grass is elevated. Ragweed is moderate. Mold is low.]]></description></item>
     </channel></rss>
     """
 
     pollen, allergens = parse_pollen_feed(feed)
 
-    assert pollen == "Oak: High"
+    assert pollen == "May 15 26: report. Pollen: High"
     assert allergens == "Grass is elevated. Ragweed is moderate"
+
+
+def test_parse_pollen_feed_skips_image_title_and_non_report_items():
+    feed = """
+    <rss><channel>
+      <title>Houston Pollen</title>
+      <description>Channel description</description>
+      <image><title>Houston Pollen</title><link>https://example.com</link></image>
+      <item><title>Site is now automated!</title><description><![CDATA[Housekeeping note, no counts here.]]></description></item>
+      <item><title>May 15 26: report. Pollen: Medium. Mold: Medium</title><description><![CDATA[Tree pollen high. Grass pollen moderate.]]></description></item>
+    </channel></rss>
+    """
+
+    pollen, allergens = parse_pollen_feed(feed)
+
+    assert pollen == "May 15 26: report. Pollen: Medium. Mold: Medium"
+    assert allergens == "Tree pollen high. Grass pollen moderate"
 
 
 def test_build_telegram_message_formats_html_header():

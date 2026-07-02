@@ -55,7 +55,7 @@ class ReportBuffer:
 class DailySummaryPipeline:
     config: AppConfig
     client: httpx.Client | object = field(
-        default_factory=lambda: httpx.Client(timeout=httpx.Timeout(180.0, connect=10.0))
+        default_factory=lambda: httpx.Client(timeout=httpx.Timeout(180.0, connect=10.0), follow_redirects=True)
     )
     history_file: Path = field(default_factory=lambda: Path(DEFAULT_HISTORY_FILE))
     summarizer: SummarizeFn | None = None
