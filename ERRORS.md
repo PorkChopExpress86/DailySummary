@@ -2,6 +2,22 @@
 
 ---
 
+## S&P 500 (or Market Update) section missing from the briefing
+
+**Symptom**: The `📊 S&P 500 Deep-Dive` section is absent from some days' briefings entirely (not just short). `history.json` benchmark entries show `"S&P 500": 0s` for that run with no summarizer call time logged.
+**Cause**: The shared `httpx.Client` (`pipeline.py`) didn't set `follow_redirects=True`. MarketWatch's `/rss/marketpulse` and `/rss/topstories` feeds permanently return HTTP 301, so `fetch_rss_records` got a redirect stub instead of RSS XML and `parse_rss_items` returned `[]`. On days when the remaining CNBC/NYT feeds got mostly filtered out by the previously-sent-URL exclusion, the whole section's candidate pool hit zero and `build_report` silently skips adding the section (no fallback message).
+**Fix**: Ensure `httpx.Client(..., follow_redirects=True)` in `pipeline.py`. Verify with `curl -sI <feed-url>` for any new feed URL added to `constants.py` — a 301/302 there means it needs redirects followed, not that the feed is dead.
+
+---
+
+## Allergy line shows generic site text instead of pollen/mold counts
+
+**Symptom**: The `🤧 Allergy:` line under Weather & Allergy shows boilerplate like "Detailed pollen and mold reports for Houston Texas..." or an unrelated announcement instead of actual pollen counts.
+**Cause**: `parse_pollen_feed` (`services/pollen.py`) used to grab `<title>`/`<description>` by fixed global index `[1]`. The live feed's `<image><title>` block duplicates the channel `<title>` right before the first `<item>`, shifting the index so `[1]` resolved to that duplicate rather than the first item. Even after accounting for that, the feed sometimes publishes a non-report announcement item ahead of the actual report.
+**Fix**: `parse_pollen_feed` now parses within `<item>...</item>` blocks only and picks the first item whose title matches `Pollen:\s*\w+` (falls back to the first item if none match). If this breaks again, check whether HoustonPollen.com changed its title format away from `"<date>: ... Pollen: <level>. Mold: <level>"`.
+
+---
+
 ## agy not found under systemd timer (silent summary degradation)
 
 **Symptom**: Briefing sends successfully but all news summaries are raw `record.description` fallbacks; S&P 500 shows the canned "Mixed signals across the latest S&P 500 headlines" outlook. Journal shows `[antigravity] 'agy' invocation failed: [Errno 2] No such file or directory`.  

@@ -69,3 +69,5 @@ src/dailysummary/
 - **`OLLAMA_MODEL_NAME` is gone.** Replaced by `AGY_MODEL` / `AGY_MARKET_MODEL`. Remove from `.env` if upgrading from an older checkout.
 - **Sync units after editing `ops/systemd/`.** Changes there don't take effect until `sync_systemd_units.py` + `daemon-reload`.
 - **`python` not `python3`.** The venv uses `.venv/bin/python`; bare `python` is not on PATH.
+- **HTTP client must follow redirects.** The shared `httpx.Client` in `pipeline.py` sets `follow_redirects=True`. Without it, any feed URL that 301s (e.g. MarketWatch's `/rss/marketpulse` and `/rss/topstories`) silently returns 0 parsed items instead of an error — see [ERRORS.md](ERRORS.md).
+- **Pollen feed parsing is per-`<item>`, not global-index.** `parse_pollen_feed` in `services/pollen.py` scans `<item>` blocks and picks the first one matching a `Pollen: <level>` title pattern, falling back to the first item. Don't revert to `findall("<title>")[1]`-style global indexing — the feed's `<image><title>` duplicates the channel title and shifts indices.

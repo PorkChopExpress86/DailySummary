@@ -4,6 +4,10 @@ Newest first. Only records decisions, dead ends, and constraints not obvious fro
 
 ---
 
+## 2026-07-01 — Fixed S&P 500 sometimes missing and allergy section showing no real data
+
+Two unrelated bugs, found by reviewing live feed output against `history.json`. (1) The shared `httpx.Client` in `pipeline.py` never set `follow_redirects=True`, and MarketWatch's two RSS feeds (`/rss/marketpulse`, `/rss/topstories` — used by S&P 500 and Market Update respectively) permanently 301-redirect to `feeds.content.dowjones.io`. Every fetch of those feeds silently returned 0 items; `history.json` showed two prior runs logging `"S&P 500": 0s"` and dropping the section entirely (no fallback exists when `section_records[sp500_index]` is empty). (2) `parse_pollen_feed` in `services/pollen.py` grabbed `<title>`/`<description>` by fixed index `[1]` across the whole XML doc, but the live feed has an `<image><title>` tag duplicating the channel title before the first real `<item>`, so index `[1]` was actually generic channel boilerplate, never real pollen/mold data. Rewrote it to parse per-`<item>` and prefer the first one matching a `Pollen: <level>` title pattern (the feed occasionally publishes non-report announcement posts ahead of an actual report). Note: as of this fix, HoustonPollen.com's feed hasn't published a new report since 2026-05-15 — the allergy line will show stale-but-real data until the site updates again.
+
 ## 2026-06-14 — Weather report trimmed to headline-only, 3 periods
 
 Each weather period was emitting a full `detailedForecast` paragraph (~3 sentences) that restated information already in the headline (condition, temp, precip %, wind). Removed the detail entirely from `format_weather_period` in `services/weather.py` and also removed the now-dead `_clean_detail_sentence` helper. Default period count dropped from 4 to 3 (Today / Tonight / Tomorrow) — the fourth period (Tomorrow Night) added little morning-briefing value.
