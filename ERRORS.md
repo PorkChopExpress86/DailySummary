@@ -22,7 +22,7 @@
 
 **Symptom**: Briefing sends successfully but all news summaries are raw `record.description` fallbacks; S&P 500 shows the canned "Mixed signals across the latest S&P 500 headlines" outlook. Journal shows `[antigravity] 'agy' invocation failed: [Errno 2] No such file or directory`.  
 **Cause**: The systemd user service runs with a stripped PATH that doesn't include `~/.local/bin` where `agy` is installed. The `AntigravitySummarizer` catches `OSError` and returns `""` so the pipeline continues without failing.  
-**Fix**: Confirm `ops/systemd/daily-summary.service` contains `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin`, then run `python scripts/sync_systemd_units.py && systemctl --user daemon-reload`. Alternatively set `AGY_BIN=/home/specter/.local/bin/agy` in `.env` to bypass PATH lookup entirely.
+**Fix**: Confirm `ops/systemd/daily-summary.service` contains `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin`, then run `python scripts/sync_systemd_units.py && systemctl --user daemon-reload`. Alternatively set `AGY_BIN=~/.local/bin/agy` in `.env` to bypass PATH lookup entirely.
 
 ---
 

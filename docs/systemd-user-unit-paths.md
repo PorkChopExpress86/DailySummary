@@ -2,12 +2,12 @@
 
 The live user systemd units for this project are expected at:
 
-- `/home/specter/.config/systemd/user/daily-summary.timer`
-- `/home/specter/.config/systemd/user/daily-summary.service`
+- `~/.config/systemd/user/daily-summary.timer`
+- `~/.config/systemd/user/daily-summary.service`
 
 ## Intended relationship to this repo
 
-- The repo copies in `/home/specter/scripts/DailySummary/` are the source-of-truth files to edit.
+- The repo copies in `ops/systemd/` are the source-of-truth files to edit.
 - The installed copies under `~/.config/systemd/user/` are what `systemctl --user` actually loads.
 - If the repo copy changes, the installed copy should be synced before relying on `daemon-reload`.
 
@@ -41,8 +41,8 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/specter/scripts/DailySummary
-ExecStart=/home/specter/scripts/DailySummary/.venv/bin/daily-summary
+WorkingDirectory=%h/scripts/DailySummary
+ExecStart=%h/scripts/DailySummary/.venv/bin/daily-summary
 
 [Install]
 WantedBy=default.target
