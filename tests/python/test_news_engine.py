@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+from dailysummary.models import RSSRecord, SectionSpec
+from dailysummary.services.news_engine import NewsSectionEngine
+
+
+class FakeResponse:
+    def __init__(self, text: str):
+        self.text = text
+
+
+class FakeClient:
+    def __init__(self, feed_map: dict[str, str]):
+        self.feed_map = feed_map
+
+    def get(self, url: str, *, headers=None):
+        text = self.feed_map.get(url, "<rss><channel></channel></rss>")
+        return FakeResponse(text)
+
+
+import html
+
+
+def make_feed_xml(items: list[tuple[str, str, str]]) -> str:
+    rendered_items = "\n".join(
+        f"<item><title>{html.escape(title)}</title><link>{html.escape(link)}</link><description>{html.escape(description)}</description></item>"
+        for title, link, description in items
+    )
+    return f"<rss><channel>{rendered_items}</channel></rss>"
+
+
+def test_news_section_engine_generates_sections_and_telemetry():
+    feed_map = {
+        "https://example.com/us": make_feed_xml([
+            ("US Story 1", "https://example.com/us-1", "US Desc 1"),
+            ("Shared Story", "https://example.com/shared", "Shared Desc"),
+        ]),
+        "https://example.com/global": make_feed_xml([
+            ("Global Story 1", "https://example.com/global-1", "Global Desc 1"),
+            ("Shared Story", "https://example.com/shared", "Shared Desc"),
+        ]),
+        "https://example.com/sp500": make_feed_xml([
+            ("S&P Story 1", "https://example.com/sp-1", "S&P Desc 1"),
+        ]),
+    }
+    client = FakeClient(feed_map)
+
+    def fake_summarizer(prompt: str) -> str:
+        count = prompt.count("\nDESC:")
+        return "\n".join(f"Summary line {i + 1}" for i in range(count))
+
+    def fake_market_summarizer(prompt: str) -> str:
+        return "Lean <b>bullish</b> on strong earnings momentum; watch rates."
+
+    engine = NewsSectionEngine(
+        client=client,
+        summarizer=fake_summarizer,
+        market_summarizer=fake_market_summarizer,
+        time_fn=lambda: 1000.0,
+    )
+
+    specs = [
+        SectionSpec(
+            title="🇺🇸 US News",
+            step_name="News: 🇺🇸 US News",
+            feed_urls=("https://example.com/us",),
+            section_type="general",
+            story_limit=2,
+        ),
+        SectionSpec(
+            title="🌐 Global News",
+            step_name="News: 🌐 Global News",
+            feed_urls=("https://example.com/global",),
+            section_type="general",
+            story_limit=2,
+        ),
+        SectionSpec(
+            title="📊 S&P 500",
+            step_name="S&P 500",
+            feed_urls=("https://example.com/sp500",),
+            section_type="sp500",
+            story_limit=2,
+            requires_market_outlook=True,
+        ),
+    ]
+
+    result = engine.generate_sections(specs)
+
+    assert len(result.sections) == 3
+    us_section = result.sections[0]
+    global_section = result.sections[1]
+    sp500_section = result.sections[2]
+
+    assert us_section.title == "🇺🇸 US News"
+    assert '- <a href="https://example.com/us-1">US Story 1</a>' in us_section.formatted_html
+    assert "Summary line 1" in us_section.formatted_html
+
+    # Global section gets the shared story because of default dedupe priority
+    assert '- <a href="https://example.com/shared">Shared Story</a>' in global_section.formatted_html
+    # US section should not duplicate the shared story
+    assert '- <a href="https://example.com/shared">Shared Story</a>' not in us_section.formatted_html
+
+    # S&P section contains market outlook in dataclass
+    assert sp500_section.market_outlook is not None
+    assert not sp500_section.market_outlook.is_fallback
+    assert "Lean <b>bullish</b>" in sp500_section.market_outlook.assessment
+
+    # Step times populated
+    assert "News: 🇺🇸 US News" in result.step_times
+    assert "News: 🌐 Global News" in result.step_times
+    assert "S&P 500" in result.step_times
+
+
+def test_news_section_engine_falls_back_when_summarizer_fails():
+    feed_map = {
+        "https://example.com/news": make_feed_xml([
+            ("Article 1", "https://example.com/1", "Original description text"),
+        ]),
+    }
+    client = FakeClient(feed_map)
+
+    def failing_summarizer(prompt: str) -> str:
+        return ""
+
+    engine = NewsSectionEngine(
+        client=client,
+        summarizer=failing_summarizer,
+        market_summarizer=None,
+    )
+
+    specs = [
+        SectionSpec(
+            title="News",
+            step_name="News",
+            feed_urls=("https://example.com/news",),
+            requires_market_outlook=True,
+        ),
+    ]
+
+    result = engine.generate_sections(specs)
+    section = result.sections[0]
+
+    # Falls back to RSS description
+    assert "Original description text" in section.formatted_html
+    # Falls back to default market outlook
+    assert section.market_outlook is not None
+    assert section.market_outlook.is_fallback
+    assert "Mixed signals across the latest S&amp;P 500 headlines" in section.market_outlook.assessment
+
+
+def test_news_section_engine_excludes_previously_sent_urls():
+    feed_map = {
+        "https://example.com/news": make_feed_xml([
+            ("Old Article", "https://example.com/old", "Old Desc"),
+            ("New Article", "https://example.com/new", "New Desc"),
+        ]),
+    }
+    client = FakeClient(feed_map)
+
+    engine = NewsSectionEngine(
+        client=client,
+        summarizer=lambda _: "Summary",
+    )
+
+    specs = [
+        SectionSpec(
+            title="News",
+            step_name="News",
+            feed_urls=("https://example.com/news",),
+        ),
+    ]
+
+    result = engine.generate_sections(
+        specs, exclude_urls=frozenset(["https://example.com/old"])
+    )
+    section = result.sections[0]
+
+    assert len(section.stories) == 1
+    assert section.stories[0].record.link == "https://example.com/new"

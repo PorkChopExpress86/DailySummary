@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 import subprocess
 import sys
-from pathlib import Path
 
 import httpx
 
 from dailysummary.config import AppConfig
 from dailysummary.services.antigravity import AntigravitySummarizer, SummarizeFn, clean_response
 from dailysummary.services.telegram import send_telegram
+from dailysummary.summarizer import (
+    AntigravityBackend,
+    BriefingSummarizer,
+    SummarizerBackend,
+)
 
 
 def build_test_report_prompt(test_output: str) -> str:
@@ -34,28 +39,27 @@ def send_test_report(
     *,
     pytest_args: list[str] | None = None,
     dry_run: bool = False,
-    summarizer: SummarizeFn | None = None,
+    summarizer: BriefingSummarizer | SummarizeFn | None = None,
 ) -> tuple[int, str]:
     exit_code, test_output = run_pytest(pytest_args)
-    status = "✅ ALL TESTS PASSED" if exit_code == 0 else "❌ TESTS FAILED"
-    prompt = build_test_report_prompt(test_output)
 
-    summarizer = summarizer or AntigravitySummarizer(
-        model=config.agy_model, binary=config.agy_bin, timeout=config.agy_timeout
-    )
-    try:
-        summary = clean_response(summarizer(prompt))
-    except Exception:
-        summary = ""
-    if not summary:
-        summary = clean_response(test_output[-3500:])
+    engine: BriefingSummarizer
+    if isinstance(summarizer, BriefingSummarizer):
+        engine = summarizer
+    elif summarizer is not None:
+        engine = BriefingSummarizer(backend=AntigravityBackend(model=config.agy_model, binary=config.agy_bin, timeout=config.agy_timeout))
+    else:
+        engine = BriefingSummarizer(backend=AntigravityBackend(model=config.agy_model, binary=config.agy_bin, timeout=config.agy_timeout))
+
+    report = engine.summarize_test_report(test_output, exit_code)
 
     if dry_run:
-        return exit_code, f"🔬 Weekly Test Report: {status}\n\n{summary}"
+        return exit_code, report
 
+    header, body = report.split("\n\n", 1) if "\n\n" in report else ("🔬 Weekly Test Report", report)
     with httpx.Client() as client:
-        send_telegram(client, config, f"🔬 Weekly Test Report: {status}", summary)
-    return exit_code, summary
+        send_telegram(client, config, header, body)
+    return exit_code, report
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -67,9 +71,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args, unknown = parser.parse_known_args()
+    all_pytest_args = [*args.pytest_args, *unknown]
     config = AppConfig.from_env(args.env_file)
-    exit_code, report = send_test_report(config, pytest_args=args.pytest_args, dry_run=args.dry_run)
+    exit_code, report = send_test_report(config, pytest_args=all_pytest_args, dry_run=args.dry_run)
     if args.dry_run:
         print(report)
     return exit_code

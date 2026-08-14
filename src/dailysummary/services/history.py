@@ -1,32 +1,23 @@
 from __future__ import annotations
 
-import html as html_lib
-import json
-import re
 from pathlib import Path
-from time import time
+from typing import Sequence
 
-from dailysummary.services.dedupe import normalize_url_key
-
-
-_HREF_RE = re.compile(r'href="([^"]+)"')
+from dailysummary.models import BenchmarkRecord, SectionPayload
+from dailysummary.publisher import BriefingJournal
 
 
-def _load_log(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    try:
-        return json.loads(path.read_text())
-    except json.JSONDecodeError:
-        return []
+def load_sent_urls(
+    path: Path, lookback_days: int = 14, now_timestamp: int | None = None
+) -> frozenset[str]:
+    time_fn = (lambda: float(now_timestamp)) if now_timestamp is not None else None
+    journal = BriefingJournal(path, time_fn=time_fn or __import__("time").time)
+    return journal.get_sent_urls(lookback_days=lookback_days)
 
 
 def log_to_json(path: Path, title: str, content: str, timestamp: int | None = None) -> None:
-    if timestamp is None:
-        timestamp = int(time())
-    payload = _load_log(path)
-    payload.append({"timestamp": timestamp, "title": title, "content": content})
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2))
+    journal = BriefingJournal(path)
+    journal.commit_run([SectionPayload(title=title, content=content)], timestamp=timestamp)
 
 
 def benchmark_steps_json(step_times: dict[str, int]) -> dict[str, int]:
@@ -44,53 +35,19 @@ def log_benchmark_to_json(
     path: Path,
     total_duration: int,
     step_times: dict[str, int],
-    ordered_steps: list[str],
+    ordered_steps: Sequence[str],
     timestamp: int | None = None,
 ) -> None:
-    if timestamp is None:
-        timestamp = int(time())
-    payload = _load_log(path)
-    payload.append(
-        {
-            "timestamp": timestamp,
-            "title": "⏱️ Performance Benchmark",
-            "content": benchmark_content(total_duration, step_times, ordered_steps),
-            "total_duration_seconds": total_duration,
-            "step_times_seconds": benchmark_steps_json(step_times),
-        }
+    journal = BriefingJournal(path)
+    benchmark = BenchmarkRecord(
+        total_duration_seconds=total_duration,
+        step_times_seconds=benchmark_steps_json(step_times),
+        ordered_step_names=tuple(ordered_steps),
+        timestamp=timestamp or int(__import__("time").time()),
     )
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2))
-
-
-def load_sent_urls(
-    path: Path, lookback_days: int = 14, now_timestamp: int | None = None
-) -> frozenset[str]:
-    """Return normalized URLs that were sent within the lookback window.
-
-    Used by the pipeline to exclude already-seen articles from today's candidate
-    pool so the same story is not sent on consecutive days.
-    """
-    if not path.exists():
-        return frozenset()
-    if now_timestamp is None:
-        now_timestamp = int(time())
-    cutoff = now_timestamp - (lookback_days * 24 * 60 * 60)
-    urls: set[str] = set()
-    for entry in _load_log(path):
-        if entry.get("timestamp", 0) <= cutoff:
-            continue
-        for raw_url in _HREF_RE.findall(entry.get("content", "")):
-            normalized = normalize_url_key(html_lib.unescape(raw_url))
-            if normalized:
-                urls.add(normalized)
-    return frozenset(urls)
+    journal.commit_run([], benchmark=benchmark, timestamp=timestamp)
 
 
 def cleanup_old_logs(path: Path, now_timestamp: int | None = None, keep_days: int = 30) -> None:
-    if not path.exists():
-        return
-    if now_timestamp is None:
-        now_timestamp = int(time())
-    limit = now_timestamp - (keep_days * 24 * 60 * 60)
-    payload = [entry for entry in _load_log(path) if entry.get("timestamp", 0) > limit]
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2))
+    journal = BriefingJournal(path, retention_days=keep_days)
+    journal.commit_run([], timestamp=now_timestamp)

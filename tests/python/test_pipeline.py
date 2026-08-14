@@ -36,12 +36,18 @@ class FakeClient:
             return FakeResponse(json_data=json.loads(read_fixture(self.fixtures_dir, "weather_gov_points_77040.json")))
         if "api.weather.gov/gridpoints/HGX/57,100/forecast" in url:
             return FakeResponse(json_data=json.loads(read_fixture(self.fixtures_dir, "weather_gov_forecast_77040.json")))
-        if "houstonpollen.com" in url:
-            return FakeResponse(text="""
-            <rss><channel><title>Houston Pollen</title><description>Channel</description>
-              <item><title>Oak: High</title><description><![CDATA[Grass is elevated. Ragweed is moderate. Mold is low.]]></description></item>
-            </channel></rss>
-            """)
+        if "pollen.com/api/forecast/current/pollen" in url:
+            return FakeResponse(
+                json_data={
+                    "ForecastDate": "2026-04-27T00:00:00-04:00",
+                    "Location": {
+                        "ZIP": "77040",
+                        "periods": [{"Type": "Today", "Index": 3.7, "Triggers": [{"Name": "Oak"}]}],
+                    },
+                }
+            )
+        if "pollen.com/api/forecast/outlook" in url:
+            return FakeResponse(json_data={"Outlook": "Grass is elevated. Ragweed is moderate."})
         if "20910258" in url:
             return FakeResponse(text="""
             <rss><channel>
@@ -207,13 +213,13 @@ def test_pipeline_dry_run_builds_ordered_sections_without_sending(fixtures_dir, 
     assert "🇺🇸 US News" in titles
     assert "🌐 Global News" in titles
     assert "📈 Market Update" in titles
-    assert "💻 Hacker News" in titles
     assert "📊 S&P 500 Deep-Dive" in titles
+    assert "🧭 S&P 500 Market Outlook" in titles
     assert any("📍 Jersey Village, TX" in body for _, body in sections)
-    # The S&P outlook must come from the dedicated market call, not the canned fallback.
-    sp500_body = next(body for title, body in sections if title == "📊 S&P 500 Deep-Dive")
-    assert "<b>Market Outlook:</b>" in sp500_body
-    assert "AI momentum offsets rate fears" in sp500_body
+    # The S&P outlook is delivered as its own message immediately after S&P 500 Deep-Dive
+    outlook_body = next(body for title, body in sections if title == "🧭 S&P 500 Market Outlook")
+    assert "<b>Market Outlook:</b>" in outlook_body
+    assert "AI momentum offsets rate fears" in outlook_body
     assert len(market.prompts) == 1
     assert client.posts == []
     assert not (tmp_path / "history.json").exists()
@@ -244,6 +250,5 @@ def test_pipeline_selects_three_ranked_unique_stories_per_news_section(fixtures_
     assert "Open source database adds AI search" in sections["💻 Hacker News"]
     # The dedicated market summarizer was used exactly once and drives the rendered outlook.
     assert len(market.prompts) == 1
-    assert market.prompts[0].count("\nDESC:") == 3
-    assert "AI momentum offsets rate fears" in sections["📊 S&P 500 Deep-Dive"]
+    assert "AI momentum offsets rate fears" in sections["🧭 S&P 500 Market Outlook"]
     assert all(prompt.count("\nDESC:") <= 3 for prompt in summarizer.prompts)

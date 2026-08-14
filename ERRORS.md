@@ -10,11 +10,11 @@
 
 ---
 
-## Allergy line shows generic site text instead of pollen/mold counts
+## Allergy line shows a stale date or is empty
 
-**Symptom**: The `🤧 Allergy:` line under Weather & Allergy shows boilerplate like "Detailed pollen and mold reports for Houston Texas..." or an unrelated announcement instead of actual pollen counts.
-**Cause**: `parse_pollen_feed` (`services/pollen.py`) used to grab `<title>`/`<description>` by fixed global index `[1]`. The live feed's `<image><title>` block duplicates the channel `<title>` right before the first `<item>`, shifting the index so `[1]` resolved to that duplicate rather than the first item. Even after accounting for that, the feed sometimes publishes a non-report announcement item ahead of the actual report.
-**Fix**: `parse_pollen_feed` now parses within `<item>...</item>` blocks only and picks the first item whose title matches `Pollen:\s*\w+` (falls back to the first item if none match). If this breaks again, check whether HoustonPollen.com changed its title format away from `"<date>: ... Pollen: <level>. Mold: <level>"`.
+**Symptom**: The `🤧 Allergy:` line under Weather & Allergy is prefixed with `⚠️ No newer report since <date>`, is empty, or `daily-summary --dry-run` raises on the pollen call.
+**Cause (history)**: The section originally scraped `houstonpollen.com`'s RSS feed. That source went stale for 7+ weeks (last report May 15, 2026 while briefings ran into July) and was replaced with the unofficial IQVIA/pollen.com JSON API (`services/pollen.py`), which has no key but requires a same-site `Referer` header and can change its response shape without notice.
+**Fix**: `fetch_pollen_data` hits `https://www.pollen.com/api/forecast/{current/pollen,outlook}/<zip>`. If it starts erroring, `curl -A 'Mozilla/5.0' -H 'Referer: https://www.pollen.com/' https://www.pollen.com/api/forecast/current/pollen/<zip>` to check whether the endpoint moved or the response shape changed (`Location.periods[].Type == "Today"` / `.Index` / `.Triggers`). The `⚠️ No newer report since` prefix (`_STALE_AFTER_DAYS` in `services/pollen.py`) means `ForecastDate` is more than 2 days old — that's the source silently going stale again, not a parsing bug.
 
 ---
 

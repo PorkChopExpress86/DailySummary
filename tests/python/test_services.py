@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from dailysummary.config import AppConfig
 from dailysummary.services.antigravity import AntigravitySummarizer, clean_response
 from dailysummary.services.history import load_sent_urls, log_benchmark_to_json, log_to_json
-from dailysummary.services.pollen import parse_pollen_feed
+from dailysummary.services.pollen import parse_pollen_response
 from dailysummary.services.schoolcafe import format_schoolcafe_menu
 from dailysummary.services.telegram import build_telegram_message
 
@@ -95,36 +95,42 @@ def test_format_schoolcafe_menu_supports_sectioned_api_shape():
     )
 
 
-def test_parse_pollen_feed_skips_channel_title_and_description():
-    feed = """
-    <rss><channel>
-      <title>Houston Pollen</title>
-      <description>Channel description</description>
-      <item><title>May 15 26: report. Pollen: High</title><description><![CDATA[Grass is elevated. Ragweed is moderate. Mold is low.]]></description></item>
-    </channel></rss>
-    """
-
-    pollen, allergens = parse_pollen_feed(feed)
-
-    assert pollen == "May 15 26: report. Pollen: High"
-    assert allergens == "Grass is elevated. Ragweed is moderate"
+def _pollen_current_json(forecast_date: str, index: float, triggers: list[str]) -> dict:
+    return {
+        "ForecastDate": forecast_date,
+        "Location": {
+            "ZIP": "77040",
+            "periods": [
+                {"Type": "Today", "Index": index, "Triggers": [{"Name": name} for name in triggers]},
+            ],
+        },
+    }
 
 
-def test_parse_pollen_feed_skips_image_title_and_non_report_items():
-    feed = """
-    <rss><channel>
-      <title>Houston Pollen</title>
-      <description>Channel description</description>
-      <image><title>Houston Pollen</title><link>https://example.com</link></image>
-      <item><title>Site is now automated!</title><description><![CDATA[Housekeeping note, no counts here.]]></description></item>
-      <item><title>May 15 26: report. Pollen: Medium. Mold: Medium</title><description><![CDATA[Tree pollen high. Grass pollen moderate.]]></description></item>
-    </channel></rss>
-    """
+def test_parse_pollen_response_formats_index_label_and_triggers():
+    current = _pollen_current_json("2026-07-03T00:00:00-04:00", 3.7, ["Grasses"])
+    outlook = {"Outlook": "Pollen concentrations for Friday will be rising but will still remain in the low range."}
 
-    pollen, allergens = parse_pollen_feed(feed)
+    pollen, allergens = parse_pollen_response(current, outlook, date(2026, 7, 3))
 
-    assert pollen == "May 15 26: report. Pollen: Medium. Mold: Medium"
-    assert allergens == "Tree pollen high. Grass pollen moderate"
+    assert pollen == "Low-Medium (3.7) — Grasses"
+    assert allergens == "Pollen concentrations for Friday will be rising but will still remain in the low range"
+
+
+def test_parse_pollen_response_flags_stale_report():
+    current = _pollen_current_json("2026-05-15T00:00:00-04:00", 4.9, ["Grasses"])
+    outlook = {"Outlook": "Grass pollen is elevated."}
+
+    pollen, _ = parse_pollen_response(current, outlook, date(2026, 7, 3))
+
+    assert pollen == "⚠️ No newer report since May 15 — Medium (4.9) — Grasses"
+
+
+def test_parse_pollen_response_handles_missing_today_period():
+    pollen, allergens = parse_pollen_response({"Location": {"periods": []}}, {}, date(2026, 7, 3))
+
+    assert pollen == ""
+    assert allergens == ""
 
 
 def test_build_telegram_message_formats_html_header():

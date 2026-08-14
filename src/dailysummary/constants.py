@@ -22,7 +22,6 @@ NEWS_FEEDS_SP500 = [
     "https://www.marketwatch.com/rss/marketpulse",
     "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml",
 ]
-URL_POLLEN = "https://houstonpollen.com/feed/"
 DEFAULT_HISTORY_FILE = "history.json"
 SECTION_TITLES = ["🇺🇸 US News", "🌐 Global News", "📈 Market Update", "💻 Hacker News"]
 SECTION_STEP_NAMES = [

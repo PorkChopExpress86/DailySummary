@@ -133,14 +133,27 @@ def filter_summaries_for_kept_indexes(
 
 
 def apply_global_section_dedupe(
-    records_by_section: list[list[RSSRecord]], summaries_by_section: list[list[str]]
+    records_by_section: list[list[RSSRecord]],
+    summaries_by_section: list[list[str]],
+    priority: list[int] | None = None,
 ) -> tuple[list[list[RSSRecord]], list[list[str]]]:
-    dedupe_priority = [1, 0, 2, 3]
+    section_count = len(records_by_section)
+    if priority is not None:
+        dedupe_priority = [idx for idx in priority if 0 <= idx < section_count]
+    else:
+        # Default priority: Global (1), US (0), Market (2), HackerNews/others (3..N-1), S&P 500 (last)
+        base_priority = [1, 0, 2, 3]
+        dedupe_priority = [idx for idx in base_priority if idx < section_count] + [
+            idx for idx in range(section_count) if idx not in set(base_priority)
+        ]
+
     seen_url_keys: set[str] = set()
     seen_title_keys: set[str] = set()
 
     new_records = [list(section) for section in records_by_section]
     new_summaries = [list(section) for section in summaries_by_section]
+
+    sp500_index = section_count - 1 if section_count >= 4 else -1
 
     for index in dedupe_priority:
         kept_records: list[RSSRecord] = []
@@ -161,7 +174,7 @@ def apply_global_section_dedupe(
                 seen_title_keys.add(title_key)
         new_records[index] = kept_records
         new_summaries[index] = filter_summaries_for_kept_indexes(
-            new_summaries[index], kept_indexes, is_sp500=index == 3
+            new_summaries[index], kept_indexes, is_sp500=(index == sp500_index)
         )
 
     return new_records, new_summaries
