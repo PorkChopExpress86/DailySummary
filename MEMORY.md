@@ -4,6 +4,14 @@ Newest first. Only records decisions, dead ends, and constraints not obvious fro
 
 ---
 
+## 2026-08-17 — Fixed a real secret leak in the weekly test report
+
+Running `daily-summary-test-report --dry-run tests/python` for real (with the repo's actual `.env` present) always failed one test — `test_config.py::test_app_config_from_env_success` — with a real Telegram bot token in the assertion diff instead of the test's own `"test_token"`. Plain `pytest tests/python` passed cleanly, so this was invisible to the normal dev loop.
+
+Cause: `test_report.main()` built `AppConfig.from_env(args.env_file)` — which `load_dotenv`s the real `.env` into the process's `os.environ` — before `send_test_report` spawned the pytest subprocess. `load_dotenv(override=False)` mutates global state, and `subprocess.run` inherits the parent's environment by default, so the child pytest process saw the real secrets already set, and the test asserting its own tmp `.env` values win lost that race. This predates today's refactors (same ordering existed at `81ca4b5`) — it surfaced only because this was the first time the weekly-report tool was run for real against this session's environment.
+
+Fix: `main()` snapshots `os.environ.copy()` before calling `AppConfig.from_env`, and threads that snapshot as `env=` through `send_test_report` → `run_pytest` → `subprocess.run`. Two regression tests added (see `ERRORS.md`). Also worth noting: the leaked token was visible in captured subprocess stdout, which on a real (non-dry-run) failing run gets truncated into the prompt sent to `agy` — so this bug was a secret-exposure path to an external LLM call, not just a flaky test.
+
 ## 2026-08-17 — Global deduplication narrowed to records
 
 `apply_global_section_dedupe` still took `summaries_by_section` alongside the records and returned both, a leftover from when summarization ran *before* deduplication. Since the engine refactor it runs first, so the only caller passed `dummy_summaries = [[] for _ in range(spec_count)]` and discarded the second return value. Signature is now `(records_by_section, priority=None) -> list[list[RSSRecord]]`.

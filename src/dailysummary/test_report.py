@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,9 +13,18 @@ from dailysummary.services.telegram import send_telegram
 from dailysummary.summarizer import AntigravityBackend, BriefingSummarizer
 
 
-def run_pytest(pytest_args: list[str] | None = None) -> tuple[int, str]:
+def run_pytest(
+    pytest_args: list[str] | None = None, *, env: dict[str, str] | None = None
+) -> tuple[int, str]:
+    """Run pytest in a subprocess.
+
+    ``env`` defaults to ``None`` (inherit the current process environment) so
+    existing callers are unaffected. Pass an explicit snapshot to shield the
+    subprocess from environment mutations the caller made after that snapshot
+    was taken -- see ``main()``, which snapshots before loading ``.env``.
+    """
     command = [sys.executable, "-m", "pytest", *(pytest_args or [])]
-    result = subprocess.run(command, text=True, capture_output=True, check=False)
+    result = subprocess.run(command, text=True, capture_output=True, check=False, env=env)
     output = "\n".join(part for part in (result.stdout, result.stderr) if part)
     return result.returncode, output
 
@@ -25,8 +35,9 @@ def send_test_report(
     pytest_args: list[str] | None = None,
     dry_run: bool = False,
     summarizer: BriefingSummarizer | None = None,
+    env: dict[str, str] | None = None,
 ) -> tuple[int, str]:
-    exit_code, test_output = run_pytest(pytest_args)
+    exit_code, test_output = run_pytest(pytest_args, env=env)
 
     engine = summarizer or BriefingSummarizer(
         backend=AntigravityBackend(
@@ -57,8 +68,15 @@ def main() -> int:
     parser = build_parser()
     args, unknown = parser.parse_known_args()
     all_pytest_args = [*args.pytest_args, *unknown]
+    # Snapshot before AppConfig.from_env() loads .env: load_dotenv(override=False)
+    # mutates this process's os.environ, which subprocess.run() would otherwise hand
+    # straight to the pytest child -- leaking real secrets into tests that assert
+    # their own tmp .env values win (e.g. test_app_config_from_env_success).
+    pristine_env = os.environ.copy()
     config = AppConfig.from_env(args.env_file)
-    exit_code, report = send_test_report(config, pytest_args=all_pytest_args, dry_run=args.dry_run)
+    exit_code, report = send_test_report(
+        config, pytest_args=all_pytest_args, dry_run=args.dry_run, env=pristine_env
+    )
     if args.dry_run:
         print(report)
     return exit_code

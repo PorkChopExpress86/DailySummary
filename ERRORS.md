@@ -2,6 +2,14 @@
 
 ---
 
+## Weekly test report fails `test_app_config_from_env_success` with a real secret in the diff
+
+**Symptom**: `daily-summary-test-report --dry-run tests/python` reports 1 failure in `test_config.py::test_app_config_from_env_success`, even though `.venv/bin/python -m pytest tests/python` passes cleanly. The assertion diff shows a real credential (e.g. the Telegram bot token) instead of the test's `"test_token"`.
+**Cause**: `test_report.main()` called `AppConfig.from_env(args.env_file)` — which `load_dotenv`s the real `.env` — *before* `send_test_report` spawned the pytest subprocess. `load_dotenv(..., override=False)` mutates the process-wide `os.environ`, and `subprocess.run` inherits the parent's environment by default, so the child pytest process saw the real secrets already set. `test_app_config_from_env_success` relies on `override=False` semantics (its own tmp `.env` should win when nothing is already set) and failed against the leaked real values instead. Only reproducible with a real `.env` present — CI/dev environments without one never see it.
+**Fix**: `main()` now snapshots `os.environ.copy()` before calling `AppConfig.from_env`, and passes that snapshot as `env=` through `send_test_report` → `run_pytest` → `subprocess.run`, so the pytest child never inherits secrets the parent loaded. Regression tests: `test_run_pytest_shields_subprocess_from_vars_outside_the_given_env` (direct subprocess isolation) and `test_main_snapshots_env_before_loading_dotenv_so_secrets_cannot_leak` (end-to-end) in `test_test_report.py`.
+
+---
+
 ## S&P 500 (or Market Update) section missing from the briefing
 
 **Symptom**: The `📊 S&P 500 Deep-Dive` section is absent from some days' briefings entirely (not just short). `history.json` benchmark entries show `"S&P 500": 0s` for that run with no summarizer call time logged.
