@@ -12,7 +12,7 @@ def test_normalize_url_key_strips_tracking_params():
     assert key == "https://example.com/news/story?id=123"
 
 
-def test_apply_global_section_dedupe_respects_priority_and_preserves_outlook():
+def test_apply_global_section_dedupe_respects_priority():
     records = [
         [
             RSSRecord("Shared Story", "https://example.com/same-story?utm_source=rss", "US duplicate desc"),
@@ -31,22 +31,14 @@ def test_apply_global_section_dedupe_respects_priority_and_preserves_outlook():
             RSSRecord("SP Unique", "https://sp.example.com/unique", "SP unique desc"),
         ],
     ]
-    summaries = [
-        ["US duplicate summary", "US unique summary"],
-        ["Global duplicate summary", "Global unique summary"],
-        ["Market duplicate-by-title summary", "Market unique summary"],
-        ["SP duplicate-by-title summary", "SP unique summary", "Market Outlook: Stay selective."],
-    ]
+    new_records = apply_global_section_dedupe(records)
 
-    new_records, new_summaries = apply_global_section_dedupe(records, summaries)
-
-    assert [record.title for record in new_records[0]] == ["US Unique"]
+    # Default priority is Global → US → Market → S&P, so the earlier section keeps the story
     assert [record.title for record in new_records[1]] == ["Shared Story", "Global Unique"]
+    assert [record.title for record in new_records[0]] == ["US Unique"]
+    # Market sees the syndicated headline first; S&P loses its title-duplicate
+    assert [record.title for record in new_records[2]] == ["Same Headline Syndicated", "Market Unique"]
     assert [record.title for record in new_records[3]] == ["SP Unique"]
-    assert new_summaries[0] == ["US unique summary"]
-    assert "SP duplicate-by-title summary" not in new_summaries[3]
-    assert "SP unique summary" in new_summaries[3]
-    assert "Market Outlook: Stay selective." in new_summaries[3]
 
 
 def test_title_keys_are_similar_for_syndicated_headline_variants():
@@ -70,10 +62,7 @@ def test_apply_global_section_dedupe_removes_similar_titles_with_different_urls(
         [],
         [],
     ]
-    summaries = [["US summary"], ["Global summary"], [], []]
-
-    new_records, new_summaries = apply_global_section_dedupe(records, summaries)
+    new_records = apply_global_section_dedupe(records)
 
     assert new_records[1][0].title == "Trump says Iran deal is near but questions remain"
     assert new_records[0] == []
-    assert new_summaries[0] == []

@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from time import time
 from typing import Callable, Protocol, Sequence
 
-from dailysummary.formatting.html import escape_html_text, sanitize_summary_text
 from dailysummary.models import (
     MarketOutlook,
     NewsBatchResult,
@@ -16,27 +15,11 @@ from dailysummary.models import (
 )
 from dailysummary.services.dedupe import apply_global_section_dedupe
 from dailysummary.services.rss import parse_rss_items, select_impactful_records
-from dailysummary.summarizer import (
-    AntigravityBackend,
-    BriefingSummarizer,
-    SummarizerBackend,
-)
+from dailysummary.summarizer import BriefingSummarizer
 
 
 class SupportsGet(Protocol):
     def get(self, url: str, *, headers: dict[str, str] | None = None): ...
-
-
-class SummarizeFn(Protocol):
-    def __call__(self, prompt: str) -> str: ...
-
-
-@dataclass(slots=True)
-class CallableBackendAdapter:
-    fn: SummarizeFn
-
-    def complete(self, prompt: str, *, model: str | None = None) -> str:
-        return self.fn(prompt)
 
 
 @dataclass(slots=True)
@@ -49,32 +32,8 @@ class NewsSectionEngine:
     """
 
     client: SupportsGet
-    summarizer: BriefingSummarizer | SummarizerBackend | SummarizeFn
-    market_summarizer: SummarizerBackend | SummarizeFn | None = None
+    summarizer: BriefingSummarizer
     time_fn: Callable[[], float] = time
-    _summarizer_engine: BriefingSummarizer | None = None
-
-    def __post_init__(self) -> None:
-        if isinstance(self.summarizer, BriefingSummarizer):
-            self._summarizer_engine = self.summarizer
-        else:
-            backend: SummarizerBackend
-            if hasattr(self.summarizer, "complete"):
-                backend = self.summarizer  # type: ignore
-            else:
-                backend = CallableBackendAdapter(fn=self.summarizer)  # type: ignore
-
-            market_backend: SummarizerBackend | None = None
-            if self.market_summarizer is not None:
-                if hasattr(self.market_summarizer, "complete"):
-                    market_backend = self.market_summarizer  # type: ignore
-                else:
-                    market_backend = CallableBackendAdapter(fn=self.market_summarizer)  # type: ignore
-
-            self._summarizer_engine = BriefingSummarizer(
-                backend=backend,
-                market_backend=market_backend,
-            )
 
     def _fetch_spec_candidates(
         self,
@@ -131,8 +90,7 @@ class NewsSectionEngine:
                 step_durations[spec.step_name] = duration
 
         # Phase 2: Global Cross-Section Deduplication
-        dummy_summaries = [[] for _ in range(spec_count)]
-        deduped_records, _ = apply_global_section_dedupe(candidate_records_by_spec, dummy_summaries)
+        deduped_records = apply_global_section_dedupe(candidate_records_by_spec)
         final_records_by_spec = [
             records[: specs[i].story_limit] for i, records in enumerate(deduped_records)
         ]
@@ -146,11 +104,10 @@ class NewsSectionEngine:
         ) -> tuple[int, tuple[StorySummary, ...], MarketOutlook | None, int]:
             start = self.time_fn()
             records = final_records_by_spec[index]
-            assert self._summarizer_engine is not None
-            stories = self._summarizer_engine.summarize_stories(records)
+            stories = self.summarizer.summarize_stories(records)
             outlook = None
             if spec.requires_market_outlook and records:
-                outlook = self._summarizer_engine.assess_market_outlook(records, stories)
+                outlook = self.summarizer.assess_market_outlook(records, stories)
             return index, stories, outlook, int(self.time_fn() - start)
 
         with ThreadPoolExecutor(max_workers=concurrency) as executor:

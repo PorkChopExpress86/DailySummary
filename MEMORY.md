@@ -4,6 +4,36 @@ Newest first. Only records decisions, dead ends, and constraints not obvious fro
 
 ---
 
+## 2026-08-17 — Global deduplication narrowed to records
+
+`apply_global_section_dedupe` still took `summaries_by_section` alongside the records and returned both, a leftover from when summarization ran *before* deduplication. Since the engine refactor it runs first, so the only caller passed `dummy_summaries = [[] for _ in range(spec_count)]` and discarded the second return value. Signature is now `(records_by_section, priority=None) -> list[list[RSSRecord]]`.
+
+`filter_summaries_for_kept_indexes` went with it, and with it two pieces of dead cleverness: the `"market outlook:"` line special case (the outlook is produced by `BriefingSummarizer.assess_market_outlook` now, not smuggled through a summaries list) and `sp500_index = section_count - 1 if section_count >= 4`, a positional convention that duplicated `SectionSpec.requires_market_outlook`. The dedupe tests dropped their summaries assertions — that behaviour no longer exists — and gained a check that the Market section keeps the syndicated headline the S&P section loses.
+
+## 2026-08-17 — Briefing composition moved behind one ordered table
+
+Section order, titles and benchmark step names were spread across four places joined by string equality: `SECTION_TITLES` and `SECTION_STEP_NAMES` in `constants.py`, `_default_news_specs` (which retyped every step name and hardcoded `"📊 S&P 500 Deep-Dive"`), and `build_report` (which hardcoded `"🧭 S&P 500 Market Outlook"` and ran the school menu inline while weather and news went through engines). A renamed step degraded to `0s` in the benchmark rather than failing.
+
+Now `briefing.py` holds `default_briefing_table(config)` — eight `BriefingEntry` rows in delivery order — and `BriefingComposer.compose(target_date) -> Briefing`. `ordered_step_names` is derived from the table, so the benchmark ordering cannot drift from what ran. News rows carry their `SectionSpec` and read title/step name from it, so no string is written twice. Deleted: `ReportBuffer`, `DailySummaryPipeline.build_report`, `_default_news_specs`, `SECTION_TITLES`, `SECTION_STEP_NAMES`. `DailySummaryPipeline` stays the composition root (it's the seam every test injects through); `run()` is now compose → `BenchmarkRecord` → publish.
+
+Constraints this was designed under, in case a later change wants to revisit them: output is byte-identical (message sequence, titles, and benchmark step-name keys — verified against the 31 benchmark entries already in `history.json`, since those are what diagnosed both the MarketWatch redirect and the URL-repetition bugs); phases stay sequential (overlapping the ~1s school-menu fetch would save nothing and muddy the timing series); and the table stays a plain ordered tuple rather than a section-plugin system, because no section change is actually planned. `test_pipeline.py` was deliberately left untouched so it enforces the compatibility promise; `test_briefing.py` covers the table-driven behaviour.
+
+Known wart, deliberately not fixed here: `EnvironmentalEngine` measures with `int(time_fn())` deltas, so a sub-second fetch logs `Weather & Allergy: 0s`. Fixing it means changing recorded values mid-series, so it belongs in its own pass.
+
+## 2026-08-17 — Retired the pre-engine twins and collapsed the summarizer seam
+
+The `e963712` refactor added deep engines *beside* the modules they replaced, so four modules survived only because their tests pinned them: `services/weather.py` and `services/pollen.py` (imported by `pipeline.py`, never called — `EnvironmentalEngine` does the work), `services/history.py` (no production caller — `BriefingJournal` does), and `services/antigravity.py` (still constructed by the pipeline, but its prompt builders had zero callers and duplicated `BriefingSummarizer._build_*_prompt` verbatim). All four deleted, along with `pipeline.fetch_rss_records` / `fetch_section_records` / `format_weather_section` / `flush_buffer`, `models.SectionResult`, and `test_report.build_test_report_prompt`.
+
+Two protocols also named the same seam — `SummarizeFn` (a callable, defined in both `services/antigravity.py` and `services/news_engine.py`) and `SummarizerBackend` (`.complete`) — so three call sites sniffed types to tell them apart. `SummarizerBackend` is now the only one; `CallableBackendAdapter` and the `isinstance`/`hasattr` branches are gone. `DailySummaryPipeline` takes a single `summarizer: BriefingSummarizer` instead of two callables, and `NewsSectionEngine` takes the same object rather than two loose functions.
+
+That seam had already produced a live defect: `send_test_report`'s `elif summarizer is not None` and `else` branches were byte-identical, so an injected summarizer was discarded and the real `agy` CLI ran instead — which meant the *test suite itself* shelled out to `agy` twice per run. Fixed, and both tests now inject a fake backend.
+
+Test coverage was ported, not dropped: the NWS fixture render and the null-`probabilityOfPrecipitation` case moved to `test_environmental.py`, the recorded-model-response sanitize case to `test_summarizer.py`, and the 14-day lookback-window exclusion to `test_publisher.py` as a `BriefingJournal` test.
+
+## 2026-08-17 — Confirmed agy summarization runs on Gemini 3.7 Flash (Medium)
+
+`DEFAULT_AGY_MODEL` / `DEFAULT_AGY_MARKET_MODEL` in `config.py` were bumped from `Gemini 3.5 Flash (Medium)` to `Gemini 3.7 Flash (Medium)` as part of commit e963712 without a log entry, and `.env.example` matched — but `CLAUDE.md` and `docs/OPTIMIZATION.md` still described the older 3.5/3.1 split. Docs corrected. There is no `.env` on this host, so the dataclass defaults are what actually run; `agy models` lists `Gemini 3.7 Flash (Medium)` (`gemini-3.7-flash-medium`), so the name is valid verbatim.
+
 ## 2026-07-01 — Fixed S&P 500 sometimes missing and allergy section showing no real data
 
 Two unrelated bugs, found by reviewing live feed output against `history.json`. (1) The shared `httpx.Client` in `pipeline.py` never set `follow_redirects=True`, and MarketWatch's two RSS feeds (`/rss/marketpulse`, `/rss/topstories` — used by S&P 500 and Market Update respectively) permanently 301-redirect to `feeds.content.dowjones.io`. Every fetch of those feeds silently returned 0 items; `history.json` showed two prior runs logging `"S&P 500": 0s"` and dropping the section entirely (no fallback exists when `section_records[sp500_index]` is empty). (2) `parse_pollen_feed` in `services/pollen.py` grabbed `<title>`/`<description>` by fixed index `[1]` across the whole XML doc, but the live feed has an `<image><title>` tag duplicating the channel title before the first real `<item>`, so index `[1]` was actually generic channel boilerplate, never real pollen/mold data. Rewrote it to parse per-`<item>` and prefer the first one matching a `Pollen: <level>` title pattern (the feed occasionally publishes non-report announcement posts ahead of an actual report). Note: as of this fix, HoustonPollen.com's feed hasn't published a new report since 2026-05-15 — the allergy line will show stale-but-real data until the site updates again.

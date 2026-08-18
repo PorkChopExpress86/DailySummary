@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import json
+
 from dailysummary.models import RSSRecord, StorySummary
 from dailysummary.summarizer import (
     BriefingSummarizer,
     OutputValidator,
     SummarizerBackend,
 )
+
+from helpers import read_fixture
 
 
 class FakeBackend:
@@ -25,6 +29,18 @@ def test_output_validator_sanitize_html():
     assert "<b>bold</b>" in sanitized
     assert "&amp;" in sanitized
     assert "<script>" not in sanitized
+
+
+def test_output_validator_sanitize_html_on_recorded_model_response(fixtures_dir):
+    raw = json.loads(read_fixture(fixtures_dir, "ollama_response.json"))["response"]
+
+    sanitized = OutputValidator.sanitize_html(raw)
+
+    assert "<thought>" not in sanitized
+    assert "<b>bold</b>" in sanitized
+    assert "Test News Title 1" in sanitized
+    # Model-emitted anchors are stripped — links are rendered by the summarizer, not the model
+    assert "<a href=" not in sanitized
 
 
 def test_output_validator_clean_and_split_lines():

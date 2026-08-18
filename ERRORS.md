@@ -5,7 +5,7 @@
 ## S&P 500 (or Market Update) section missing from the briefing
 
 **Symptom**: The `📊 S&P 500 Deep-Dive` section is absent from some days' briefings entirely (not just short). `history.json` benchmark entries show `"S&P 500": 0s` for that run with no summarizer call time logged.
-**Cause**: The shared `httpx.Client` (`pipeline.py`) didn't set `follow_redirects=True`. MarketWatch's `/rss/marketpulse` and `/rss/topstories` feeds permanently return HTTP 301, so `fetch_rss_records` got a redirect stub instead of RSS XML and `parse_rss_items` returned `[]`. On days when the remaining CNBC/NYT feeds got mostly filtered out by the previously-sent-URL exclusion, the whole section's candidate pool hit zero and `build_report` silently skips adding the section (no fallback message).
+**Cause**: The shared `httpx.Client` (`pipeline.py`) didn't set `follow_redirects=True`. MarketWatch's `/rss/marketpulse` and `/rss/topstories` feeds permanently return HTTP 301, so the feed fetch got a redirect stub instead of RSS XML and `parse_rss_items` returned `[]`. On days when the remaining CNBC/NYT feeds got mostly filtered out by the previously-sent-URL exclusion, the whole section's candidate pool hit zero and the composer silently skips adding the section (no fallback message).
 **Fix**: Ensure `httpx.Client(..., follow_redirects=True)` in `pipeline.py`. Verify with `curl -sI <feed-url>` for any new feed URL added to `constants.py` — a 301/302 there means it needs redirects followed, not that the feed is dead.
 
 ---
@@ -13,15 +13,15 @@
 ## Allergy line shows a stale date or is empty
 
 **Symptom**: The `🤧 Allergy:` line under Weather & Allergy is prefixed with `⚠️ No newer report since <date>`, is empty, or `daily-summary --dry-run` raises on the pollen call.
-**Cause (history)**: The section originally scraped `houstonpollen.com`'s RSS feed. That source went stale for 7+ weeks (last report May 15, 2026 while briefings ran into July) and was replaced with the unofficial IQVIA/pollen.com JSON API (`services/pollen.py`), which has no key but requires a same-site `Referer` header and can change its response shape without notice.
-**Fix**: `fetch_pollen_data` hits `https://www.pollen.com/api/forecast/{current/pollen,outlook}/<zip>`. If it starts erroring, `curl -A 'Mozilla/5.0' -H 'Referer: https://www.pollen.com/' https://www.pollen.com/api/forecast/current/pollen/<zip>` to check whether the endpoint moved or the response shape changed (`Location.periods[].Type == "Today"` / `.Index` / `.Triggers`). The `⚠️ No newer report since` prefix (`_STALE_AFTER_DAYS` in `services/pollen.py`) means `ForecastDate` is more than 2 days old — that's the source silently going stale again, not a parsing bug.
+**Cause (history)**: The section originally scraped `houstonpollen.com`'s RSS feed. That source went stale for 7+ weeks (last report May 15, 2026 while briefings ran into July) and was replaced with the unofficial IQVIA/pollen.com JSON API (now in `services/environmental.py`), which has no key but requires a same-site `Referer` header and can change its response shape without notice.
+**Fix**: `EnvironmentalEngine._fetch_pollen` hits `https://www.pollen.com/api/forecast/{current/pollen,outlook}/<zip>`. If it starts erroring, `curl -A 'Mozilla/5.0' -H 'Referer: https://www.pollen.com/' https://www.pollen.com/api/forecast/current/pollen/<zip>` to check whether the endpoint moved or the response shape changed (`Location.periods[].Type == "Today"` / `.Index` / `.Triggers`). The `⚠️ No newer report since` prefix (`stale_after_days` on `EnvironmentalEngine`) means `ForecastDate` is more than 2 days old — that's the source silently going stale again, not a parsing bug.
 
 ---
 
 ## agy not found under systemd timer (silent summary degradation)
 
-**Symptom**: Briefing sends successfully but all news summaries are raw `record.description` fallbacks; S&P 500 shows the canned "Mixed signals across the latest S&P 500 headlines" outlook. Journal shows `[antigravity] 'agy' invocation failed: [Errno 2] No such file or directory`.  
-**Cause**: The systemd user service runs with a stripped PATH that doesn't include `~/.local/bin` where `agy` is installed. The `AntigravitySummarizer` catches `OSError` and returns `""` so the pipeline continues without failing.  
+**Symptom**: Briefing sends successfully but all news summaries are raw `record.description` fallbacks; S&P 500 shows the canned "Mixed signals across the latest S&P 500 headlines" outlook. Journal shows `[AntigravityBackend] Invocation failed: [Errno 2] No such file or directory`.  
+**Cause**: The systemd user service runs with a stripped PATH that doesn't include `~/.local/bin` where `agy` is installed. `AntigravityBackend` catches `OSError` and returns `""` so the pipeline continues without failing.  
 **Fix**: Confirm `ops/systemd/daily-summary.service` contains `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin`, then run `python scripts/sync_systemd_units.py && systemctl --user daemon-reload`. Alternatively set `AGY_BIN=~/.local/bin/agy` in `.env` to bypass PATH lookup entirely.
 
 ---
@@ -29,7 +29,7 @@
 ## Briefing never sends (stuck waiting for 05:45)
 
 **Symptom**: `daily-summary` process hangs indefinitely during a manual run.  
-**Cause**: `flush_buffer` polls until `HH:MM >= 05:45` before sending unless `FORCE_FLUSH=true`.  
+**Cause**: `BriefingPublisher.wait_until_schedule` polls until `HH:MM >= 05:45` before sending unless `FORCE_FLUSH=true`.  
 **Fix**: Add `FORCE_FLUSH=true` to `.env` for manual runs, or use `--dry-run` which skips the wait entirely.
 
 ---

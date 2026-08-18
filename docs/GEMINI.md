@@ -59,7 +59,7 @@ These are specialized workflows for this codebase. When asked to perform these t
 
 ### `skill-tune-agy`
 **Goal:** Adjust the quality or format of AI summaries.
-1. Locate prompt helpers in `src/dailysummary/services/antigravity.py` (`summarize_records_prompt`, `market_outlook_prompt`).
+1. Locate the prompt builders in `src/dailysummary/summarizer.py` (`BriefingSummarizer._build_news_prompt`, `._build_market_prompt`).
 2. Modify the prompt text to change the persona or formatting constraints.
 3. If the model is too slow or weak, change `AGY_MODEL` / `AGY_MARKET_MODEL` in `.env` (must match `agy models` output).
 4. Ensure the output is still valid HTML for Telegram (e.g., `<b>` instead of `**`).

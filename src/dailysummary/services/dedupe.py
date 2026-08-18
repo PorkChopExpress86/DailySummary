@@ -120,23 +120,15 @@ def title_keys_are_similar(left: str, right: str) -> bool:
     return len(topic_overlap) >= 3 and bool(topic_overlap & _IMPACT_TOPIC_TERMS)
 
 
-def filter_summaries_for_kept_indexes(
-    summaries: list[str], kept_indexes: list[int], is_sp500: bool = False
-) -> list[str]:
-    summary_lines = [line for line in summaries if line and not line.lower().startswith("market outlook:")]
-    filtered = [summary_lines[index] for index in kept_indexes if index < len(summary_lines)]
-    if is_sp500:
-        outlook = next((line for line in summaries if line.lower().startswith("market outlook:")), None)
-        if outlook:
-            filtered.append(outlook)
-    return filtered
-
-
 def apply_global_section_dedupe(
     records_by_section: list[list[RSSRecord]],
-    summaries_by_section: list[list[str]],
     priority: list[int] | None = None,
-) -> tuple[list[list[RSSRecord]], list[list[str]]]:
+) -> list[list[RSSRecord]]:
+    """Drop stories already kept by a higher-priority section, by URL key or similar title.
+
+    Runs before summarization, so it sees candidates only — sections keep their own
+    ordering, and each section's survivors are returned in their original order.
+    """
     section_count = len(records_by_section)
     if priority is not None:
         dedupe_priority = [idx for idx in priority if 0 <= idx < section_count]
@@ -151,14 +143,10 @@ def apply_global_section_dedupe(
     seen_title_keys: set[str] = set()
 
     new_records = [list(section) for section in records_by_section]
-    new_summaries = [list(section) for section in summaries_by_section]
-
-    sp500_index = section_count - 1 if section_count >= 4 else -1
 
     for index in dedupe_priority:
         kept_records: list[RSSRecord] = []
-        kept_indexes: list[int] = []
-        for item_index, record in enumerate(new_records[index]):
+        for record in new_records[index]:
             url_key = normalize_url_key(record.link)
             title_key = normalize_title_key(record.title)
             duplicate_title = title_key and any(
@@ -167,14 +155,10 @@ def apply_global_section_dedupe(
             if (url_key and url_key in seen_url_keys) or duplicate_title:
                 continue
             kept_records.append(record)
-            kept_indexes.append(item_index)
             if url_key:
                 seen_url_keys.add(url_key)
             if title_key:
                 seen_title_keys.add(title_key)
         new_records[index] = kept_records
-        new_summaries[index] = filter_summaries_for_kept_indexes(
-            new_summaries[index], kept_indexes, is_sp500=(index == sp500_index)
-        )
 
-    return new_records, new_summaries
+    return new_records

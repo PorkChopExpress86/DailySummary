@@ -5,6 +5,7 @@ from datetime import date, datetime
 
 from dailysummary.config import AppConfig
 from dailysummary.pipeline import DailySummaryPipeline
+from dailysummary.summarizer import BriefingSummarizer
 
 from helpers import read_fixture
 
@@ -73,25 +74,25 @@ class FakeClient:
         return FakeResponse(json_data={"ok": True})
 
 
-class FakeSummarizer:
-    """Stand in for the agy per-item summarizer: one ``Summary N`` line per item."""
+class FakeSummarizerBackend:
+    """Stand in for the agy per-item backend: one ``Summary N`` line per item."""
 
     def __init__(self):
         self.prompts: list[str] = []
 
-    def __call__(self, prompt: str) -> str:
+    def complete(self, prompt: str, *, model: str | None = None) -> str:
         self.prompts.append(prompt)
         item_count = prompt.count("\nDESC:")
         return "\n".join(f"Summary {idx}" for idx in range(1, item_count + 1))
 
 
-class FakeMarketSummarizer:
+class FakeMarketBackend:
     """Stand in for the dedicated agy S&P 500 outlook call."""
 
     def __init__(self):
         self.prompts: list[str] = []
 
-    def __call__(self, prompt: str) -> str:
+    def complete(self, prompt: str, *, model: str | None = None) -> str:
         self.prompts.append(prompt)
         return "Lean <b>bullish</b> as AI momentum offsets rate fears; watch next week's Fed meeting."
 
@@ -193,12 +194,11 @@ class RichNewsFakeClient(FakeClient):
 
 def test_pipeline_dry_run_builds_ordered_sections_without_sending(fixtures_dir, tmp_path):
     client = FakeClient(fixtures_dir)
-    market = FakeMarketSummarizer()
+    market = FakeMarketBackend()
     pipeline = DailySummaryPipeline(
         config=make_config(),
         client=client,
-        summarizer=FakeSummarizer(),
-        market_summarizer=market,
+        summarizer=BriefingSummarizer(backend=FakeSummarizerBackend(), market_backend=market),
         history_file=tmp_path / "history.json",
         sleep_fn=lambda _: None,
         now_fn=lambda: datetime(2026, 4, 27, 5, 45),
@@ -227,13 +227,12 @@ def test_pipeline_dry_run_builds_ordered_sections_without_sending(fixtures_dir, 
 
 def test_pipeline_selects_three_ranked_unique_stories_per_news_section(fixtures_dir, tmp_path):
     client = RichNewsFakeClient(fixtures_dir)
-    summarizer = FakeSummarizer()
-    market = FakeMarketSummarizer()
+    summarizer = FakeSummarizerBackend()
+    market = FakeMarketBackend()
     pipeline = DailySummaryPipeline(
         config=make_config(news_story_limit=3, news_candidate_limit=8),
         client=client,
-        summarizer=summarizer,
-        market_summarizer=market,
+        summarizer=BriefingSummarizer(backend=summarizer, market_backend=market),
         history_file=tmp_path / "history.json",
         sleep_fn=lambda _: None,
         now_fn=lambda: datetime(2026, 4, 27, 5, 45),

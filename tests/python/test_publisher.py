@@ -82,6 +82,31 @@ def test_briefing_journal_legacy_regex_url_fallback(tmp_path: Path):
     assert sent_urls == frozenset({"https://example.com/legacy-story"})
 
 
+def test_briefing_journal_excludes_urls_older_than_the_lookback_window(tmp_path: Path):
+    history_file = tmp_path / "history.json"
+    now = 1_000_000
+    payload = [
+        {
+            "timestamp": now - 3600,
+            "title": "🇺🇸 US News",
+            "content": '- <a href="https://example.com/story?utm_source=rss">Title</a>\nSummary.',
+        },
+        {
+            "timestamp": now - (15 * 24 * 3600),
+            "title": "🌐 Global News",
+            "content": '- <a href="https://example.com/old-story">Old</a>\nOld summary.',
+        },
+    ]
+    history_file.write_text(json.dumps(payload))
+
+    journal = BriefingJournal(history_file=history_file, time_fn=lambda: float(now))
+
+    sent_urls = journal.get_sent_urls(lookback_days=14)
+
+    assert "https://example.com/story" in sent_urls
+    assert "https://example.com/old-story" not in sent_urls
+
+
 def test_briefing_publisher_dry_run_skips_channel_and_journal(tmp_path: Path):
     channel = FakeDeliveryChannel()
     history_file = tmp_path / "history.json"

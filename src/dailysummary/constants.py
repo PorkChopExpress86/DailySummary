@@ -23,13 +23,6 @@ NEWS_FEEDS_SP500 = [
     "https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml",
 ]
 DEFAULT_HISTORY_FILE = "history.json"
-SECTION_TITLES = ["🇺🇸 US News", "🌐 Global News", "📈 Market Update", "💻 Hacker News"]
-SECTION_STEP_NAMES = [
-    "School Menu",
-    "Weather & Allergy",
-    "News: 🇺🇸 US News",
-    "News: 🌐 Global News",
-    "News: 📈 Market Update",
-    "News: 💻 Hacker News",
-    "S&P 500",
-]
+
+# Section titles, order and benchmark step names live in the briefing table —
+# see `default_briefing_table` in dailysummary/briefing.py.

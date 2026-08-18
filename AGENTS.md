@@ -34,11 +34,11 @@ This repository is a Python automation project that builds and sends a daily Tel
 - Keep Python style typed, explicit, and testable; prefer small service functions under `src/dailysummary/services/`.
 - Use `httpx` for HTTP integrations and `pytest` for tests.
 - Preserve Telegram HTML safety behavior (`escape_html_text`, sanitization paths).
-- Keep deterministic section ordering through `ReportBuffer` and `SECTION_TITLES`.
+- Keep deterministic section ordering through the briefing table (`default_briefing_table` in `briefing.py`).
 
 ## Operational gotchas
 
-- The pipeline waits until `05:45` in `flush_buffer` unless `FORCE_FLUSH=true`.
+- The pipeline waits until `05:45` in `BriefingPublisher.wait_until_schedule` unless `FORCE_FLUSH=true`.
 - Timer/service behavior should stay aligned with docs and installed user units.
 - Tests mock external integrations; avoid adding test logic that depends on live network.
 

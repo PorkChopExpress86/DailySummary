@@ -6,7 +6,10 @@ This document defines the core domain concepts, entities, and architectural voca
 
 ### 1. Briefing & Reports
 - **Daily Briefing:** The complete morning message sent to the user via Telegram, containing a deterministic sequence of sections (School Menu, Weather & Allergy, News Sections, S&P 500 Deep-Dive).
-- **Report Buffer (`ReportBuffer`):** An in-memory accumulator that collects formatted `SectionPayload` items in deterministic presentation order prior to delivery.
+- **Briefing Table (`default_briefing_table`):** The single ordered declaration of what the briefing contains — one `BriefingEntry` per delivered message, in delivery order. Section titles, benchmark step names and the presence of a section all resolve here; the benchmark's step ordering is derived from it, so a section cannot appear in one and be missing from the other.
+- **Briefing Entry (`BriefingEntry`):** One row of the briefing table: a `kind` (`school_menu`, `environmental`, `news`, `market_outlook`) selecting the phase that produces it, a title, an optional telemetry `step_name` (empty for the market outlook, whose duration is counted inside its parent news section), and — for news rows — the `SectionSpec` the row's title and step name are read from.
+- **Briefing Composer (`BriefingComposer`):** Deep module turning the table into delivered sections and telemetry. Runs the school-menu, environmental and news phases in that order, applies the sent-URL anti-repetition window, and lays the results out in table order behind `compose(target_date) -> Briefing`.
+- **Briefing (`Briefing`):** The composed result: ordered `SectionPayload` items, per-step durations, the derived step ordering, and the total run duration.
 - **Section (`NewsSection`):** A single self-contained briefing card with a header title, body content (Telegram HTML format), structured stories, and execution duration.
 
 ### 2. Environmental Briefing (Weather & Allergy)
@@ -21,7 +24,7 @@ This document defines the core domain concepts, entities, and architectural voca
 - **Candidate Pool:** The broader set of pre-filtered and scored records retrieved across a section's feeds before cross-section deduplication and trimming to the story limit.
 - **Candidate Scoring (`score_rss_record`):** Heuristic evaluation weighing recency, source index priority, topic keyword impact, soft news penalties, and cross-feed repetition.
 - **Section Spec (`SectionSpec`):** Declarative configuration for a news section, defining its title, telemetry step name, RSS feed endpoints, ranking category (`general`, `market`, `sp500`), story limits, and whether specialized market outlook analysis is required.
-- **Global Deduplication (`apply_global_section_dedupe`):** Cross-section normalization and similarity matching eliminating duplicate stories (by URL key or high-overlap headline title) across section boundaries.
+- **Global Deduplication (`apply_global_section_dedupe`):** Cross-section normalization and similarity matching eliminating duplicate stories (by URL key or high-overlap headline title) across section boundaries. Takes candidate records and returns the survivors — it runs before summarization, so it never sees summaries. Ties go to the higher-priority section (Global → US → Market → others → S&P 500).
 - **Story Summary (`StorySummary`):** An individual news story paired with its model-generated 1–2 sentence summary and rendered `<a href="...">` Telegram HTML.
 - **Market Outlook (`MarketOutlook`):** A directional macroeconomic equity assessment synthesized by a dedicated LLM pass for the S&P 500 deep-dive section.
 - **News Section Engine (`NewsSectionEngine`):** Deep module encapsulating the complete multi-stage news lifecycle: parallel feed ingestion, candidate scoring, global deduplication, parallel LLM summarization, market outlook fallback, Telegram HTML rendering, and step duration telemetry.

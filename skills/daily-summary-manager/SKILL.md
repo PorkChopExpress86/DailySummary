@@ -18,11 +18,11 @@ When adding a new RSS feed:
 ### 2. Debugging API Failures
 - **SchoolCafe:** The API is sensitive to `SchoolId` and `ServingDate`. If the menu is missing, manually test with:
   `curl -s "https://webapis.schoolcafe.com/api/CalendarView/GetWeeklyMenuitems?SchoolId=$SCHOOL_CAFE_ID&ServingDate=$(date +%Y-%m-%d)"`
-- **Weather:** If Weather.gov or ZIP geocoding output changes, update `src/dailysummary/services/weather.py` and fixtures.
-- **Allergy (HoustonPollen):** If the feed structure changes, update `src/dailysummary/services/pollen.py` and fixtures.
+- **Weather:** If Weather.gov or ZIP geocoding output changes, update `EnvironmentalEngine._fetch_weather` in `src/dailysummary/services/environmental.py` and fixtures.
+- **Allergy (pollen.com):** If the JSON response shape changes, update `EnvironmentalEngine._fetch_pollen` in `src/dailysummary/services/environmental.py` and fixtures.
 
 ### 3. Tuning AI Summarization
-- **Prompting:** `src/dailysummary/services/antigravity.py` contains the `agy` prompt helpers (`summarize_records_prompt`, `market_outlook_prompt`) and the `AntigravitySummarizer` CLI wrapper.
+- **Prompting:** `src/dailysummary/summarizer.py` contains the prompt builders (`BriefingSummarizer._build_news_prompt`, `._build_market_prompt`) and the `AntigravityBackend` CLI adapter.
 - **Formatting:** Ensure the prompt explicitly asks for `<a>` tags and `<b>` tags for Telegram HTML compatibility.
 - **Model:** If summarization is slow or hallucinating, change `AGY_MODEL` (per-item) or `AGY_MARKET_MODEL` (S&P 500 outlook) in `.env`. Names must match `agy models` output verbatim.
 

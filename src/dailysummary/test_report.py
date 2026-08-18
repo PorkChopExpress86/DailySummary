@@ -8,23 +8,8 @@ import sys
 import httpx
 
 from dailysummary.config import AppConfig
-from dailysummary.services.antigravity import AntigravitySummarizer, SummarizeFn, clean_response
 from dailysummary.services.telegram import send_telegram
-from dailysummary.summarizer import (
-    AntigravityBackend,
-    BriefingSummarizer,
-    SummarizerBackend,
-)
-
-
-def build_test_report_prompt(test_output: str) -> str:
-    return (
-        "You are a QA Assistant. Summarize the following test execution report into a concise Telegram message.\n"
-        "Highlight the status (Pass/Fail) and any specific failures if they exist.\n"
-        "Use <b>bold</b> for the status.\n"
-        "Report:\n"
-        f"{test_output}"
-    )
+from dailysummary.summarizer import AntigravityBackend, BriefingSummarizer
 
 
 def run_pytest(pytest_args: list[str] | None = None) -> tuple[int, str]:
@@ -39,17 +24,15 @@ def send_test_report(
     *,
     pytest_args: list[str] | None = None,
     dry_run: bool = False,
-    summarizer: BriefingSummarizer | SummarizeFn | None = None,
+    summarizer: BriefingSummarizer | None = None,
 ) -> tuple[int, str]:
     exit_code, test_output = run_pytest(pytest_args)
 
-    engine: BriefingSummarizer
-    if isinstance(summarizer, BriefingSummarizer):
-        engine = summarizer
-    elif summarizer is not None:
-        engine = BriefingSummarizer(backend=AntigravityBackend(model=config.agy_model, binary=config.agy_bin, timeout=config.agy_timeout))
-    else:
-        engine = BriefingSummarizer(backend=AntigravityBackend(model=config.agy_model, binary=config.agy_bin, timeout=config.agy_timeout))
+    engine = summarizer or BriefingSummarizer(
+        backend=AntigravityBackend(
+            model=config.agy_model, binary=config.agy_bin, timeout=config.agy_timeout
+        )
+    )
 
     report = engine.summarize_test_report(test_output, exit_code)
 

@@ -57,10 +57,37 @@ class NewsBatchResult:
     step_times: dict[str, int]
 
 
+# ============================================================================
+# Briefing Composition Domain Models
+# ============================================================================
+
 @dataclass(slots=True, frozen=True)
-class SectionResult:
-    records: list[RSSRecord]
-    summaries: list[str]
+class BriefingEntry:
+    """One row of the ordered briefing table: what ships, in what position.
+
+    ``kind`` selects the phase that produces the row's content:
+    ``"school_menu"`` | ``"environmental"`` | ``"news"`` | ``"market_outlook"``.
+
+    ``step_name`` is the benchmark telemetry key; a row that contributes no step
+    of its own (the market outlook, whose time is counted inside its parent news
+    section) leaves it empty. News rows take both ``title`` and ``step_name``
+    from their ``news_spec`` so neither string is written twice.
+    """
+
+    kind: str
+    title: str
+    step_name: str = ""
+    news_spec: SectionSpec | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class Briefing:
+    """A composed briefing: delivered sections in table order plus telemetry."""
+
+    sections: tuple[SectionPayload, ...]
+    step_times: dict[str, int]
+    ordered_step_names: tuple[str, ...]
+    total_duration_seconds: int = 0
 
 
 # ============================================================================

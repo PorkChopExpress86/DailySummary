@@ -28,7 +28,7 @@ WantedBy=timers.target
 
 ## Expected script send gate
 
-The send gate in `DailySummaryPipeline.flush_buffer()` should wait until `0545` when `FORCE_FLUSH` is not enabled.
+The send gate in `BriefingPublisher.wait_until_schedule()` should wait until `0545` when `FORCE_FLUSH` is not enabled.
 
 ## Repo unit file location
 

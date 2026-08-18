@@ -3,7 +3,7 @@
 ## 🔍 Bottleneck Analysis
 Based on real-time timing data:
 - **School Menu / Weather:** < 1s (Negligible).
-- **AI Summarization (Antigravity `agy` CLI):** a few seconds per news section with the fast model (`Gemini 3.5 Flash (Low)`); the dedicated S&P 500 assessment uses a stronger model (`Gemini 3.1 Pro (Low)`, ~10s). Historically the local Ollama backend took ~270s per section.
+- **AI Summarization (Antigravity `agy` CLI):** a few seconds per news section; both the per-item summarizer and the dedicated S&P 500 assessment run on `Gemini 3.7 Flash (Medium)`. Historically the local Ollama backend took ~270s per section.
 - **Total Potential Runtime:** ~18-20 minutes (Sequential processing of 4 AI tasks).
 
 ## 🚀 Optimization Strategy: Parallel Execution

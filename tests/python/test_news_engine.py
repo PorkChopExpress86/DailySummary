@@ -1,7 +1,22 @@
 from __future__ import annotations
 
+from typing import Callable
+
 from dailysummary.models import RSSRecord, SectionSpec
 from dailysummary.services.news_engine import NewsSectionEngine
+from dailysummary.summarizer import BriefingSummarizer
+
+
+class FakeBackend:
+    """SummarizerBackend adapter returning a scripted completion per prompt."""
+
+    def __init__(self, responder: Callable[[str], str]):
+        self.responder = responder
+        self.prompts: list[str] = []
+
+    def complete(self, prompt: str, *, model: str | None = None) -> str:
+        self.prompts.append(prompt)
+        return self.responder(prompt)
 
 
 class FakeResponse:
@@ -54,8 +69,10 @@ def test_news_section_engine_generates_sections_and_telemetry():
 
     engine = NewsSectionEngine(
         client=client,
-        summarizer=fake_summarizer,
-        market_summarizer=fake_market_summarizer,
+        summarizer=BriefingSummarizer(
+            backend=FakeBackend(fake_summarizer),
+            market_backend=FakeBackend(fake_market_summarizer),
+        ),
         time_fn=lambda: 1000.0,
     )
 
@@ -124,8 +141,7 @@ def test_news_section_engine_falls_back_when_summarizer_fails():
 
     engine = NewsSectionEngine(
         client=client,
-        summarizer=failing_summarizer,
-        market_summarizer=None,
+        summarizer=BriefingSummarizer(backend=FakeBackend(failing_summarizer)),
     )
 
     specs = [
@@ -159,7 +175,7 @@ def test_news_section_engine_excludes_previously_sent_urls():
 
     engine = NewsSectionEngine(
         client=client,
-        summarizer=lambda _: "Summary",
+        summarizer=BriefingSummarizer(backend=FakeBackend(lambda _: "Summary")),
     )
 
     specs = [
