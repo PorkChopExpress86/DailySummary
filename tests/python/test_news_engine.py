@@ -164,6 +164,46 @@ def test_news_section_engine_falls_back_when_summarizer_fails():
     assert "Mixed signals across the latest S&amp;P 500 headlines" in section.market_outlook.assessment
 
 
+def test_news_section_engine_looks_past_candidate_limit_for_unsent_stories():
+    """A slow-churn feed can carry far more items than candidate_limit, with the
+    same already-sent stories lingering at the top for days. The raw fetch must
+    look deeper than candidate_limit so the exclusion filter has fresh material
+    to find, not just already-excluded items -- see _RAW_ITEM_FETCH_LIMIT."""
+    stale_items = [
+        (f"Stale Story {i}", f"https://example.com/stale-{i}", f"Stale desc {i}")
+        for i in range(15)
+    ]
+    fresh_items = [
+        ("Fresh Story 1", "https://example.com/fresh-1", "Fresh desc 1"),
+        ("Fresh Story 2", "https://example.com/fresh-2", "Fresh desc 2"),
+    ]
+    feed_map = {"https://example.com/sp500": make_feed_xml(stale_items + fresh_items)}
+    client = FakeClient(feed_map)
+
+    engine = NewsSectionEngine(client=client, summarizer=BriefingSummarizer(backend=FakeBackend(lambda _: "Summary")))
+
+    specs = [
+        SectionSpec(
+            title="📊 S&P 500",
+            step_name="S&P 500",
+            feed_urls=("https://example.com/sp500",),
+            section_type="sp500",
+            story_limit=3,
+            candidate_limit=12,  # smaller than the 17-item feed, and smaller than the 15 stale items alone
+            diversity_limit=3,
+        ),
+    ]
+    exclude_urls = frozenset(f"https://example.com/stale-{i}" for i in range(15))
+
+    result = engine.generate_sections(specs, exclude_urls=exclude_urls)
+    section = result.sections[0]
+
+    assert {story.record.link for story in section.stories} == {
+        "https://example.com/fresh-1",
+        "https://example.com/fresh-2",
+    }
+
+
 def test_news_section_engine_excludes_previously_sent_urls():
     feed_map = {
         "https://example.com/news": make_feed_xml([

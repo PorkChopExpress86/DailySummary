@@ -2,6 +2,14 @@
 
 ---
 
+## A section shows fewer stories than `NEWS_STORY_LIMIT` (often S&P 500 specifically)
+
+**Symptom**: A news section renders with 1-2 stories instead of the configured `NEWS_STORY_LIMIT` (default 3), most often S&P 500 or Market Update, while other sections look full.
+**Cause**: `NewsSectionEngine._fetch_spec_candidates` (`services/news_engine.py`) parsed each feed with `parse_rss_items(response.text, limit=spec.candidate_limit)` — capping the *raw* per-feed fetch at `candidate_limit` (default 12) before the 14-day sent-URL exclusion filter ever ran. Real feeds carry far more than 12 items (CNBC and MarketWatch's feeds run 30 deep, NYT Economy 20), but slow-churn feeds — financial news especially — keep the same handful of stories at the top for days. On a slow-news day the top 12 items of a feed can be entirely stories already sent in the last 14 days, so the exclusion filter had nothing fresh left to find, even though 8-18 genuinely unsent items sat further down the same feed, never fetched.
+**Fix**: The raw per-feed fetch now uses its own constant, `_RAW_ITEM_FETCH_LIMIT = 40` in `news_engine.py`, independent of `spec.candidate_limit` (which still correctly caps the *selected* candidate pool after ranking and exclusion). To diagnose a recurrence, call `NewsSectionEngine._fetch_spec_candidates` directly with the real `BriefingJournal.get_sent_urls(lookback_days=14)` exclude set and compare the candidate count against `story_limit` — or just compare `daily-summary --dry-run` story counts against `NEWS_STORY_LIMIT` after a run.
+
+---
+
 ## Weekly test report fails `test_app_config_from_env_success` with a real secret in the diff
 
 **Symptom**: `daily-summary-test-report --dry-run tests/python` reports 1 failure in `test_config.py::test_app_config_from_env_success`, even though `.venv/bin/python -m pytest tests/python` passes cleanly. The assertion diff shows a real credential (e.g. the Telegram bot token) instead of the test's `"test_token"`.

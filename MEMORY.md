@@ -4,6 +4,14 @@ Newest first. Only records decisions, dead ends, and constraints not obvious fro
 
 ---
 
+## 2026-08-18 — Fixed S&P 500 (and other slow-churn feeds) starving to 1-2 stories
+
+User reported the S&P 500 section showing only 1 story. `history.json` showed it had been full (3 stories) through 2026-08-16, then dropped to 1 starting the 2026-08-17 10:45 UTC systemd run — before the `947c233`/`24e823d` refactor commits even landed (those were pushed later that day), so this predates and is unrelated to that work.
+
+Traced live: `NewsSectionEngine._fetch_spec_candidates` called `parse_rss_items(response.text, limit=spec.candidate_limit)` — capping each feed's *raw* fetch at 12 items before the 14-day sent-URL exclusion filter ran. Live check showed CNBC and MarketWatch's S&P feeds each carry 30 items, NYT Economy 20 — but 34 of the 36 raw items fetched (top-12-per-feed) were already in the 218-URL, 14-day sent history, leaving only 2 candidates before cross-section dedupe even got a chance to run. Financial feeds churn slowly enough that the same handful of stories sit at the top for days, so on any low-news day the top-12 cutoff and the anti-repeat window compound: the filter only ever sees already-excluded items.
+
+Fix: raw per-feed fetch now uses its own `_RAW_ITEM_FETCH_LIMIT = 40` constant in `news_engine.py`, independent of `spec.candidate_limit` (still correctly caps the selected pool after ranking/exclusion). Verified live: S&P candidates went from 2 to 12 with the fix, and a real `--dry-run` produced 3 stories again. Regression test in `test_news_engine.py` proves it — confirmed it fails without the fix (asserted `set() == {2 URLs}`) and passes with it.
+
 ## 2026-08-17 — Fixed a real secret leak in the weekly test report
 
 Running `daily-summary-test-report --dry-run tests/python` for real (with the repo's actual `.env` present) always failed one test — `test_config.py::test_app_config_from_env_success` — with a real Telegram bot token in the assertion diff instead of the test's own `"test_token"`. Plain `pytest tests/python` passed cleanly, so this was invisible to the normal dev loop.

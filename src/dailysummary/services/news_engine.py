@@ -22,6 +22,15 @@ class SupportsGet(Protocol):
     def get(self, url: str, *, headers: dict[str, str] | None = None): ...
 
 
+# Raw items pulled per feed before ranking/exclusion, independent of a spec's
+# candidate_limit (which caps the *selected* pool, not the raw fetch). Slow-churn
+# feeds (financial news especially) can carry 20-30 items while the same handful
+# of stories linger at the top for days; capping the raw fetch at candidate_limit
+# meant the 14-day sent-URL exclusion only ever saw already-excluded items,
+# starving the section even though fresher unsent stories existed further down.
+_RAW_ITEM_FETCH_LIMIT = 40
+
+
 @dataclass(slots=True)
 class NewsSectionEngine:
     """Deep module coordinating the complete news briefing lifecycle.
@@ -44,7 +53,7 @@ class NewsSectionEngine:
         for url in spec.feed_urls:
             try:
                 response = self.client.get(url, headers={"User-Agent": "Mozilla/5.0"})
-                records = parse_rss_items(response.text, limit=spec.candidate_limit)
+                records = parse_rss_items(response.text, limit=_RAW_ITEM_FETCH_LIMIT)
                 record_groups.append(records)
             except Exception:
                 record_groups.append([])
