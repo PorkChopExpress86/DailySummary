@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from typing import Iterable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from dailysummary.formatting.html import html_decode_basic
@@ -48,32 +49,19 @@ _TITLE_STOPWORDS = {
     "with",
 }
 
-_IMPACT_TOPIC_TERMS = {
-    "attack",
-    "bombing",
-    "ceasefire",
-    "dead",
-    "deal",
-    "ebola",
-    "election",
-    "fed",
-    "hormuz",
-    "inflation",
-    "iran",
-    "killed",
-    "market",
-    "measles",
-    "oil",
-    "outbreak",
-    "rates",
-    "recession",
-    "russia",
-    "shooting",
-    "stocks",
-    "tariff",
-    "ukraine",
-    "war",
-}
+
+def _stem_topic_token(token: str) -> str:
+    if len(token) > 4 and token.endswith("s") and not token.endswith("ss"):
+        return token[:-1]
+    return token
+
+
+def _topic_tokens(title_key: str) -> set[str]:
+    return {
+        _stem_topic_token(token)
+        for token in title_key.split()
+        if len(token) > 1 and token not in _TITLE_STOPWORDS
+    }
 
 
 def normalize_url_key(url: str) -> str:
@@ -114,10 +102,13 @@ def title_keys_are_similar(left: str, right: str) -> bool:
     if overlap_ratio >= 0.86:
         return True
 
-    left_topic_tokens = left_tokens - _TITLE_STOPWORDS
-    right_topic_tokens = right_tokens - _TITLE_STOPWORDS
-    topic_overlap = left_topic_tokens & right_topic_tokens
-    return len(topic_overlap) >= 3 and bool(topic_overlap & _IMPACT_TOPIC_TERMS)
+    return len(_topic_tokens(left) & _topic_tokens(right)) >= 3
+
+
+def has_similar_title(title_key: str, seen_title_keys: Iterable[str]) -> bool:
+    return bool(title_key) and any(
+        title_keys_are_similar(title_key, seen_title_key) for seen_title_key in seen_title_keys
+    )
 
 
 def apply_global_section_dedupe(
@@ -149,9 +140,7 @@ def apply_global_section_dedupe(
         for record in new_records[index]:
             url_key = normalize_url_key(record.link)
             title_key = normalize_title_key(record.title)
-            duplicate_title = title_key and any(
-                title_keys_are_similar(title_key, seen_title_key) for seen_title_key in seen_title_keys
-            )
+            duplicate_title = has_similar_title(title_key, seen_title_keys)
             if (url_key and url_key in seen_url_keys) or duplicate_title:
                 continue
             kept_records.append(record)

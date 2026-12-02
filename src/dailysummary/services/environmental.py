@@ -42,12 +42,7 @@ def _parse_iso_date(raw: str | None) -> date | None:
 
 @dataclass(slots=True)
 class EnvironmentalEngine:
-    """Deep module orchestrating weather forecasting and allergen reporting.
-
-    Encapsulates geocoding, NWS grid points traversal, wttr.in failover,
-    IQVIA pollen API ingestion, staleness checking, and Telegram HTML rendering
-    behind a single high-leverage method.
-    """
+    """Fetches weather and pollen forecasts and formats them for Telegram HTML."""
 
     client: SupportsGet
     user_agent: str = "DailySummary/1.0 (contact: local-script)"
@@ -64,36 +59,39 @@ class EnvironmentalEngine:
         except Exception:
             return "Weather information currently unavailable."
 
+    def _wttr_fallback(self, zip_code: str, location_name: str | None = None) -> WeatherForecast:
+        raw = self._fetch_wttr_weather(zip_code)
+        return WeatherForecast(
+            location_name=location_name,
+            periods=(),
+            source="wttr",
+            raw_fallback_text=raw,
+        )
+
     def _fetch_weather(self, zip_code: str) -> WeatherForecast:
-        # Step 1: Geocoding via Zippopotam
         try:
             zip_resp = self.client.get(f"https://api.zippopotam.us/us/{zip_code}")
             places = (zip_resp.json() or {}).get("places") or []
             if not places:
-                raw = self._fetch_wttr_weather(zip_code)
-                return WeatherForecast(location_name=None, periods=(), source="wttr", raw_fallback_text=raw)
+                return self._wttr_fallback(zip_code)
             first_place = places[0]
             lat = first_place.get("latitude")
             lon = first_place.get("longitude")
             if not lat or not lon:
-                raw = self._fetch_wttr_weather(zip_code)
-                return WeatherForecast(location_name=None, periods=(), source="wttr", raw_fallback_text=raw)
+                return self._wttr_fallback(zip_code)
 
-            # Step 2: NWS Points API
             headers = {"User-Agent": self.user_agent}
             points_resp = self.client.get(f"https://api.weather.gov/points/{lat},{lon}", headers=headers)
             points_json = points_resp.json() or {}
             forecast_url = points_json.get("properties", {}).get("forecast")
             if not forecast_url:
-                raw = self._fetch_wttr_weather(zip_code)
-                return WeatherForecast(location_name=None, periods=(), source="wttr", raw_fallback_text=raw)
+                return self._wttr_fallback(zip_code)
 
             location = points_json.get("properties", {}).get("relativeLocation", {}).get("properties", {})
             city = location.get("city")
             state = location.get("state")
             location_name = f"{city}, {state}" if city and state else None
 
-            # Step 3: NWS Forecast Grid
             forecast_resp = self.client.get(forecast_url, headers=headers)
             forecast_json = forecast_resp.json() or {}
             raw_periods = forecast_json.get("properties", {}).get("periods") or []
@@ -119,8 +117,7 @@ class EnvironmentalEngine:
                 )
 
             if not periods:
-                raw = self._fetch_wttr_weather(zip_code)
-                return WeatherForecast(location_name=location_name, periods=(), source="wttr", raw_fallback_text=raw)
+                return self._wttr_fallback(zip_code, location_name=location_name)
 
             return WeatherForecast(
                 location_name=location_name,
@@ -128,8 +125,7 @@ class EnvironmentalEngine:
                 source="nws",
             )
         except Exception:
-            raw = self._fetch_wttr_weather(zip_code)
-            return WeatherForecast(location_name=None, periods=(), source="wttr", raw_fallback_text=raw)
+            return self._wttr_fallback(zip_code)
 
     def _fetch_pollen(self, zip_code: str, target_date: date) -> PollenForecast | None:
         headers = {
@@ -173,7 +169,6 @@ class EnvironmentalEngine:
     def _format_briefing_html(self, weather: WeatherForecast, pollen: PollenForecast | None) -> str:
         lines: list[str] = []
 
-        # Weather Section
         if weather.location_name:
             lines.append(f"📍 {escape_html_text(weather.location_name)}")
 
@@ -187,9 +182,8 @@ class EnvironmentalEngine:
                     f"{escape_html_text(wind_part)}"
                 )
         elif weather.raw_fallback_text:
-            lines.append(weather.raw_fallback_text)
+            lines.append(escape_html_text(weather.raw_fallback_text))
 
-        # Allergy Section
         lines.append("")
         if pollen is not None:
             triggers_str = f" — {', '.join(pollen.triggers)}" if pollen.triggers else ""
@@ -197,8 +191,10 @@ class EnvironmentalEngine:
             if pollen.is_stale and pollen.forecast_date:
                 stale_str = pollen.forecast_date.strftime("%b %d")
                 pollen_raw = f"⚠️ No newer report since {stale_str} — {pollen_raw}"
-            allergens_raw = pollen.outlook
-            lines.append(f"<b>🤧 Allergy:</b> {pollen_raw}\n{allergens_raw}.")
+            allergy_line = f"<b>🤧 Allergy:</b> {escape_html_text(pollen_raw)}"
+            if pollen.outlook:
+                allergy_line += f"\n{escape_html_text(pollen.outlook)}."
+            lines.append(allergy_line)
         else:
             lines.append("<b>🤧 Allergy:</b> Data unavailable.")
 

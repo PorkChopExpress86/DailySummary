@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from dailysummary.models import RSSRecord
 from dailysummary.services.rss import (
-    combine_round_robin,
-    fetch_rss_data_from_text,
     parse_rss_items,
     select_impactful_records,
 )
@@ -11,14 +9,15 @@ from dailysummary.services.rss import (
 from helpers import read_fixture
 
 
-def test_fetch_rss_data_parses_titles_links_and_descriptions(fixtures_dir):
+def test_parse_rss_items_parses_titles_links_and_strips_html_descriptions(fixtures_dir):
     xml_text = read_fixture(fixtures_dir, "rss_feed.xml")
 
-    output = fetch_rss_data_from_text(xml_text)
+    records = parse_rss_items(xml_text)
 
-    assert "TITLE: Test News Title 1" in output
-    assert "LINK: https://example.com/test1" in output
-    assert "DESC: This is a test description with HTML tags." in output
+    assert len(records) >= 1
+    assert records[0].title == "Test News Title 1"
+    assert records[0].link == "https://example.com/test1"
+    assert records[0].description == "This is a test description with HTML tags."
 
 
 def test_parse_rss_items_preserves_cnbc_title_link_pairing(fixtures_dir):
@@ -30,20 +29,6 @@ def test_parse_rss_items_preserves_cnbc_title_link_pairing(fixtures_dir):
     assert records[0].link == "https://www.cnbc.com/2026/05/06/iran-story.html"
     assert records[1].title == "Nvidia and Corning strike major optical fiber deal for AI"
     assert records[1].link == "https://www.cnbc.com/2026/05/06/nvidia-story.html"
-
-
-def test_combine_round_robin_preserves_feed_diversity(fixtures_dir):
-    records_a = parse_rss_items(read_fixture(fixtures_dir, "rss_feed.xml"), limit=2)
-    records_b = parse_rss_items(read_fixture(fixtures_dir, "rss_feed_alt.xml"), limit=2)
-
-    combined = combine_round_robin([records_a, records_b], limit=4)
-
-    assert [record.title for record in combined] == [
-        "Test News Title 1",
-        "Alt Source Title 1",
-        "Test News Title 2",
-        "Alt Source Title 2",
-    ]
 
 
 def test_parse_rss_items_returns_empty_for_empty_or_invalid_xml():
@@ -101,3 +86,36 @@ def test_select_impactful_records_dedupes_and_refills_from_candidates():
     assert len(selected) == 3
     assert [record.title for record in selected].count("Shared inflation story") == 1
     assert len({record.link for record in selected}) == 3
+
+
+def test_select_impactful_records_excludes_same_story_from_different_feeds_in_same_section():
+    npr_feed = [
+        RSSRecord(
+            "Supreme Court tackles its latest gun controversy in test of AR-15-style weapon bans",
+            "https://www.npr.org/2026/12/02/ar15",
+            "Supreme Court hears arguments on state bans.",
+        ),
+        RSSRecord(
+            "Emails Describe Closing of Corruption Investigation Into Tom Homan",
+            "https://www.npr.org/2026/12/02/homan",
+            "Documents show how the inquiry ended.",
+        ),
+    ]
+    nyt_feed = [
+        RSSRecord(
+            "Supreme Court to Consider Constitutionality of Bans on AR-15-Style Rifles",
+            "https://www.nytimes.com/2026/12/02/ar15",
+            "Justices weigh state restrictions on rifles.",
+        ),
+        RSSRecord(
+            "Congress debates inflation bill as markets watch rates",
+            "https://www.nytimes.com/2026/12/02/inflation",
+            "Lawmakers negotiate fiscal terms.",
+        ),
+    ]
+
+    selected = select_impactful_records([npr_feed, nyt_feed], limit=3, section="general", diversity_limit=3)
+
+    assert len(selected) == 3
+    ar15_titles = [r.title for r in selected if "AR-15" in r.title]
+    assert len(ar15_titles) == 1

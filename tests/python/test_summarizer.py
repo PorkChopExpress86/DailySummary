@@ -102,6 +102,8 @@ def test_briefing_summarizer_market_outlook_and_fallback():
     outlook = summarizer.assess_market_outlook(records)
     assert not outlook.is_fallback
     assert "<b>bullish</b>" in outlook.assessment
+    assert "up or down" in market_backend.prompts[0]
+    assert "probability or confidence interval" in market_backend.prompts[0]
 
     # Test fallback when market backend returns empty
     failing_backend = FakeBackend(response="")
@@ -139,10 +141,18 @@ def test_antigravity_backend_success():
     mock_runner.return_value.stdout = "Successful summary."
     mock_runner.return_value.stderr = ""
 
-    backend = AntigravityBackend(model="Gemini 3.7 Flash (Medium)", runner=mock_runner)
+    backend = AntigravityBackend(model="Gemini 4 Hydrogen (Low)", runner=mock_runner)
     result = backend.complete("Test prompt")
     assert result == "Successful summary."
     mock_runner.assert_called_once()
+    assert mock_runner.call_args.args[0] == [
+        "agy",
+        "-p",
+        "Test prompt",
+        "--model",
+        "Gemini 4 Hydrogen (Low)",
+        "--disable-slash-commands",
+    ]
 
 
 def test_antigravity_backend_error_exit_and_timeout():
@@ -156,10 +166,10 @@ def test_antigravity_backend_error_exit_and_timeout():
     mock_runner_err.return_value.stdout = ""
     mock_runner_err.return_value.stderr = "Model error"
 
-    backend_err = AntigravityBackend(model="Gemini 3.7 Flash (Medium)", runner=mock_runner_err)
+    backend_err = AntigravityBackend(model="Gemini 4 Hydrogen (Low)", runner=mock_runner_err)
     assert backend_err.complete("Test prompt") == ""
 
     # Timeout
     mock_runner_timeout = MagicMock(side_effect=subprocess.TimeoutExpired(cmd=["agy"], timeout=10))
-    backend_timeout = AntigravityBackend(model="Gemini 3.7 Flash (Medium)", runner=mock_runner_timeout)
+    backend_timeout = AntigravityBackend(model="Gemini 4 Hydrogen (Low)", runner=mock_runner_timeout)
     assert backend_timeout.complete("Test prompt") == ""

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Sequence
 
 
 @dataclass(slots=True, frozen=True)
@@ -57,10 +56,6 @@ class NewsBatchResult:
     step_times: dict[str, int]
 
 
-# ============================================================================
-# Briefing Composition Domain Models
-# ============================================================================
-
 @dataclass(slots=True, frozen=True)
 class BriefingEntry:
     """One row of the ordered briefing table: what ships, in what position.
@@ -89,10 +84,6 @@ class Briefing:
     ordered_step_names: tuple[str, ...]
     total_duration_seconds: int = 0
 
-
-# ============================================================================
-# Environmental (Weather & Allergy) Domain Models
-# ============================================================================
 
 @dataclass(slots=True, frozen=True)
 class ForecastPeriod:
@@ -135,10 +126,6 @@ class EnvironmentalBriefing:
     pollen: PollenForecast | None
     duration_seconds: int = 0
 
-
-# ============================================================================
-# Delivery & Journaling Domain Models
-# ============================================================================
 
 @dataclass(slots=True, frozen=True)
 class SectionPayload:

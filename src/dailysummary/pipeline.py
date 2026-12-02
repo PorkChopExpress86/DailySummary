@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 from time import sleep, time
-from typing import Callable, Protocol
+from typing import Callable
 
 import httpx
 
@@ -15,15 +15,12 @@ from dailysummary.models import BenchmarkRecord
 from dailysummary.publisher import (
     BriefingJournal,
     BriefingPublisher,
+    SleepFn,
     TelegramDeliveryChannel,
 )
 from dailysummary.services.environmental import EnvironmentalEngine
 from dailysummary.services.news_engine import NewsSectionEngine
 from dailysummary.summarizer import AntigravityBackend, BriefingSummarizer
-
-
-class SleepFn(Protocol):
-    def __call__(self, seconds: float) -> None: ...
 
 
 @dataclass(slots=True)

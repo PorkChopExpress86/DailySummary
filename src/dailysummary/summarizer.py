@@ -1,19 +1,17 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-import html as html_lib
-import re
+from dataclasses import dataclass
 import subprocess
 import sys
 from typing import Callable, Protocol, Sequence
 
-from dailysummary.formatting.html import escape_html_text
+from dailysummary.formatting.html import (
+    escape_html_text,
+    sanitize_summary_text,
+    strip_thought_blocks,
+)
 from dailysummary.models import MarketOutlook, RSSRecord, StorySummary
 
-
-# ============================================================================
-# Low-Level Adapter Protocol (LLM Execution Seam)
-# ============================================================================
 
 class SummarizerBackend(Protocol):
     """Execution adapter protocol decoupling LLM invocation from completion logic."""
@@ -36,7 +34,7 @@ class AntigravityBackend:
         target_model = model or self.model
         try:
             result = self.runner(
-                [self.binary, "-p", prompt, "--model", target_model],
+                [self.binary, "-p", prompt, "--model", target_model, "--disable-slash-commands"],
                 capture_output=True,
                 text=True,
                 timeout=self.timeout,
@@ -50,26 +48,13 @@ class AntigravityBackend:
             return ""
 
 
-# ============================================================================
-# Output Validation & Sanitization Engine
-# ============================================================================
-
 class OutputValidator:
-    """Encapsulates completion validation, regex filtering, and safe HTML transformation."""
-
-    _THOUGHT_BLOCK_RE = re.compile(r"<thought>.*?</thought>", re.DOTALL | re.IGNORECASE)
-    _MARKDOWN_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
-    _ALLOWED_BOLD_TAG_RE = re.compile(r"&lt;(/?b)&gt;", re.IGNORECASE)
-    _LINK_TAG_RE = re.compile(r"</?a[^>]*>", re.IGNORECASE)
+    """Completion validation, line cleanup, and HTML sanitization."""
 
     @classmethod
     def sanitize_html(cls, text: str) -> str:
-        """Sanitize text in a single pass to eliminate the double-sanitization trap."""
-        without_thoughts = cls._THOUGHT_BLOCK_RE.sub("", text).strip()
-        with_bold_tokens = cls._MARKDOWN_BOLD_RE.sub(r"<b>\1</b>", without_thoughts)
-        without_links = cls._LINK_TAG_RE.sub("", with_bold_tokens)
-        escaped = html_lib.escape(without_links, quote=True)
-        return cls._ALLOWED_BOLD_TAG_RE.sub(r"<\1>", escaped)
+        """Sanitize text in a single pass for Telegram HTML."""
+        return sanitize_summary_text(text).strip()
 
     @classmethod
     def is_raw_url_dump(cls, line: str) -> bool:
@@ -80,7 +65,7 @@ class OutputValidator:
     @classmethod
     def clean_and_split_lines(cls, text: str) -> list[str]:
         """Extract non-empty, non-header content lines and clean list decorators."""
-        cleaned_text = cls._THOUGHT_BLOCK_RE.sub("", text).strip()
+        cleaned_text = strip_thought_blocks(text).strip()
         lines: list[str] = []
         for raw_line in cleaned_text.splitlines():
             line = raw_line.strip()
@@ -116,13 +101,9 @@ class OutputValidator:
         return validated
 
 
-# ============================================================================
-# High-Leverage Deep Module Interface
-# ============================================================================
-
 @dataclass(slots=True)
 class BriefingSummarizer:
-    """Deep module coordinating prompt generation, LLM completion, validation, and domain mapping."""
+    """Coordinates prompt generation, LLM completion, validation, and domain mapping."""
 
     backend: SummarizerBackend
     market_backend: SummarizerBackend | None = None
@@ -235,11 +216,12 @@ class BriefingSummarizer:
     def _build_market_prompt(self, records: Sequence[RSSRecord]) -> str:
         prompt = (
             "You are a sharp, decisive equity market strategist. Based ONLY on today's S&P 500 headlines below, "
-            "write a pointed near-term (next 1-2 weeks) outlook for the S&P 500.\n\n"
+            "speculate on whether the S&P 500 will move up or down over the next 1-2 weeks.\n\n"
             "REQUIREMENTS:\n"
             "- 2 to 4 sentences of plain prose on a single line. No bullets, no markdown, no preamble, no title.\n"
-            "- State a clear directional bias (lean bullish, lean bearish, or range-bound) with conviction.\n"
-            "- Name the single dominant driver and the one key risk that could flip the thesis.\n"
+            "- Make a clear directional call (up or down) and state an explicit probability or confidence interval "
+            "(for example, '65% chance up' or '60-70% probability of moving higher').\n"
+            "- Name the single dominant driver and the one key risk that could flip the call.\n"
             "- End with one concrete thing to watch.\n"
             "- Use <b>...</b> only for one or two key terms. Do not begin with 'Market Outlook'.\n\n"
             "Headlines:"

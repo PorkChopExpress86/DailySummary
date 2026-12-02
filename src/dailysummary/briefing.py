@@ -78,7 +78,7 @@ def default_briefing_table(config: AppConfig) -> tuple[BriefingEntry, ...]:
 
 @dataclass(slots=True)
 class BriefingComposer:
-    """Deep module turning the briefing table into delivered sections and telemetry.
+    """Turns the briefing table into delivered sections and telemetry.
 
     Runs the school menu, environmental and news phases in that order, then lays the
     results out in table order. Section titles, message order, benchmark step names
@@ -120,7 +120,6 @@ class BriefingComposer:
                 school_menu = fetch_schoolcafe_menu(self.client, self.config, target_date)
             step_times[menu_entry.step_name] = int(self.time_fn()) - start
 
-        # Phase 2: Weather & allergy
         env_entry = self._entry_of_kind("environmental")
         env_briefing = None
         if env_entry is not None:
@@ -129,7 +128,7 @@ class BriefingComposer:
             )
             step_times[env_entry.step_name] = env_briefing.duration_seconds
 
-        # Phase 3: News — one batched call so cross-section deduplication still sees every candidate.
+        # One batched call so cross-section deduplication still sees every candidate.
         news_entries = [entry for entry in self.entries if entry.kind == "news" and entry.news_spec]
         sections_by_step: dict[str, NewsSection] = {}
         if news_entries:
@@ -139,7 +138,6 @@ class BriefingComposer:
             sections_by_step = {section.step_name: section for section in news_result.sections}
             step_times.update(news_result.step_times)
 
-        # Layout: table order is delivery order.
         payloads: list[SectionPayload] = []
         for entry in self.entries:
             if entry.kind == "school_menu" and school_menu:

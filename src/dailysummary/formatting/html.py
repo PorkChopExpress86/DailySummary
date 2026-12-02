@@ -10,6 +10,10 @@ _MARKDOWN_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
 _ALLOWED_BOLD_TAG_RE = re.compile(r"&lt;(/?b)&gt;", re.IGNORECASE)
 
 
+def strip_thought_blocks(text: str) -> str:
+    return _THOUGHT_BLOCK_RE.sub("", text)
+
+
 def html_decode_basic(text: str) -> str:
     return html.unescape(text)
 
@@ -19,7 +23,7 @@ def escape_html_text(text: str) -> str:
 
 
 def sanitize_summary_text(text: str) -> str:
-    without_thoughts = _THOUGHT_BLOCK_RE.sub("", text)
+    without_thoughts = strip_thought_blocks(text)
     with_html_bold = _MARKDOWN_BOLD_RE.sub(r"<b>\1</b>", without_thoughts)
     without_links = _LINK_TAG_RE.sub("", with_html_bold)
     escaped = escape_html_text(without_links)

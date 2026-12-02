@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, time as dt_time
 import html as html_lib
 import json
@@ -148,7 +148,7 @@ class BriefingJournal:
 
 @dataclass(slots=True)
 class BriefingPublisher:
-    """Deep module coordinating schedule release, channel dispatch, rate-limiting, and atomic persistence."""
+    """Coordinates schedule release, channel dispatch, rate-limiting, and atomic persistence."""
 
     channel: DeliveryChannel
     journal: BriefingJournal

@@ -66,3 +66,25 @@ def test_apply_global_section_dedupe_removes_similar_titles_with_different_urls(
 
     assert new_records[1][0].title == "Trump says Iran deal is near but questions remain"
     assert new_records[0] == []
+
+
+def test_title_keys_are_similar_for_same_story_without_hardcoded_keywords():
+    assert title_keys_are_similar(
+        "supreme court tackles its latest gun controversy in test of ar 15 style weapon bans",
+        "supreme court to consider constitutionality of bans on ar 15 style rifles",
+    )
+    assert title_keys_are_similar(
+        "nasdaq futures fall as nvidia sinks 8 after hours on report board may oust huang",
+        "nvidia stock falls 7 as investors await jensen huang s fate",
+    )
+
+
+def test_title_keys_do_not_match_distinct_stories_sharing_only_acronym_or_entity():
+    assert not title_keys_are_similar(
+        "will stocks go up in december what history shows for the dow s p 500 and nasdaq",
+        "s p 500 bear market ai defeats inflation a fund manager s most outrageous 2027 predictions",
+    )
+    assert not title_keys_are_similar(
+        "trump family s ties to nvidia draw questions and criticism",
+        "challenge to trump s r n c pick tests his hold on the g o p",
+    )

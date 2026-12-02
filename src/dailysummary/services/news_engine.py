@@ -33,12 +33,7 @@ _RAW_ITEM_FETCH_LIMIT = 40
 
 @dataclass(slots=True)
 class NewsSectionEngine:
-    """Deep module coordinating the complete news briefing lifecycle.
-
-    Encapsulates parallel RSS fetching, candidate scoring, global cross-section
-    deduplication, parallel LLM summarization via BriefingSummarizer, market
-    outlook analysis, HTML rendering, and benchmark timing.
-    """
+    """Coordinates parallel RSS fetching, scoring, deduplication, summarization, and HTML rendering."""
 
     client: SupportsGet
     summarizer: BriefingSummarizer
@@ -82,7 +77,6 @@ class NewsSectionEngine:
         candidate_records_by_spec: list[list[RSSRecord]] = [[] for _ in range(spec_count)]
         step_durations: dict[str, int] = {}
 
-        # Phase 1: Parallel Fetch & Candidate Scoring
         def run_candidate_phase(index: int, spec: SectionSpec) -> tuple[int, list[RSSRecord], int]:
             start = self.time_fn()
             records = self._fetch_spec_candidates(spec, exclude_urls=exclude_urls)
@@ -98,13 +92,11 @@ class NewsSectionEngine:
                 spec = specs[index]
                 step_durations[spec.step_name] = duration
 
-        # Phase 2: Global Cross-Section Deduplication
         deduped_records = apply_global_section_dedupe(candidate_records_by_spec)
         final_records_by_spec = [
             records[: specs[i].story_limit] for i, records in enumerate(deduped_records)
         ]
 
-        # Phase 3: Parallel LLM Summarization & Market Assessment via BriefingSummarizer
         stories_by_spec: list[tuple[StorySummary, ...]] = [() for _ in range(spec_count)]
         outlook_by_spec: list[MarketOutlook | None] = [None for _ in range(spec_count)]
 
@@ -130,7 +122,6 @@ class NewsSectionEngine:
                 spec = specs[index]
                 step_durations[spec.step_name] = step_durations.get(spec.step_name, 0) + duration
 
-        # Phase 4: Construct NewsSection Domain Objects
         sections: list[NewsSection] = []
         for index, spec in enumerate(specs):
             stories = stories_by_spec[index]

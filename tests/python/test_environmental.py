@@ -221,3 +221,28 @@ def test_environmental_engine_reports_unavailable_when_pollen_has_no_today_perio
 
     assert briefing.pollen is None
     assert "<b>🤧 Allergy:</b> Data unavailable." in briefing.formatted_html
+
+
+def test_environmental_engine_escapes_html_and_omits_empty_outlook():
+    routes = {
+        "https://api.zippopotam.us/us/77040": FakeResponse(json_data={}),
+        "https://wttr.in/77040?format=%25l:+%25C+%25t\nFeels+like:+%25f\nWind:+%25w": FakeResponse(
+            text="Houston <TX> & Sunny"
+        ),
+        "https://www.pollen.com/api/forecast/current/pollen/77040": FakeResponse(
+            json_data={
+                "ForecastDate": "2026-08-14T00:00:00-04:00",
+                "Location": {
+                    "periods": [{"Type": "Today", "Index": 5.0, "Triggers": [{"Name": "Oak & <Pine>"}]}]
+                },
+            }
+        ),
+        "https://www.pollen.com/api/forecast/outlook/77040": FakeResponse(json_data={"Outlook": ""}),
+    }
+
+    engine = EnvironmentalEngine(client=FakeHttpClient(routes))
+    briefing = engine.generate_briefing(zip_code="77040", target_date=date(2026, 8, 14))
+
+    assert "Houston &lt;TX&gt; &amp; Sunny" in briefing.formatted_html
+    assert "Oak &amp; &lt;Pine&gt;" in briefing.formatted_html
+    assert briefing.formatted_html.endswith("Oak &amp; &lt;Pine&gt;")

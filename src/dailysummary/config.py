@@ -17,8 +17,8 @@ REQUIRED_ENV_VARS = (
 )
 
 # Antigravity (`agy`) CLI model names. Must match `agy models` output verbatim.
-DEFAULT_AGY_MODEL = "Gemini 3.7 Flash (Medium)"
-DEFAULT_AGY_MARKET_MODEL = "Gemini 3.7 Flash (Medium)"
+DEFAULT_AGY_MODEL = "Gemini 4 Hydrogen (Low)"
+DEFAULT_AGY_MARKET_MODEL = "Gemini 4 Hydrogen (Low)"
 
 
 @dataclass(slots=True, frozen=True)

@@ -9,7 +9,12 @@ from xml.etree import ElementTree as ET
 
 from dailysummary.formatting.html import html_decode_basic
 from dailysummary.models import RSSRecord
-from dailysummary.services.dedupe import normalize_title_key, normalize_url_key, title_keys_are_similar
+from dailysummary.services.dedupe import (
+    has_similar_title,
+    normalize_title_key,
+    normalize_url_key,
+    title_keys_are_similar,
+)
 
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -105,40 +110,6 @@ def parse_rss_items(xml_text: str, limit: int = 10) -> list[RSSRecord]:
         description = html_decode_basic(_strip_html(item.findtext("description") or ""))
         records.append(RSSRecord(title=title, link=link, description=description))
     return records
-
-
-def fetch_rss_data_from_text(xml_text: str, limit: int = 10) -> str:
-    lines = []
-    for record in parse_rss_items(xml_text, limit=limit):
-        lines.append(
-            f"TITLE: {record.title} | LINK: {record.link} | DESC: {record.description}"
-        )
-    return "\n".join(lines)
-
-
-def combine_round_robin(record_groups: Iterable[list[RSSRecord]], limit: int) -> list[RSSRecord]:
-    groups = [list(group) for group in record_groups]
-    positions = [0 for _ in groups]
-    seen_links: set[str] = set()
-    emitted: list[RSSRecord] = []
-
-    while len(emitted) < limit:
-        progress = False
-        for group_index, group in enumerate(groups):
-            if positions[group_index] >= len(group):
-                continue
-            record = group[positions[group_index]]
-            positions[group_index] += 1
-            if record.link in seen_links:
-                continue
-            seen_links.add(record.link)
-            emitted.append(record)
-            progress = True
-            if len(emitted) >= limit:
-                break
-        if not progress:
-            break
-    return emitted
 
 
 def _keyword_score(title: str, description: str, section: str) -> int:
@@ -267,27 +238,36 @@ def select_impactful_records(
 
     selected: list[_Candidate] = []
     selected_keys: set[str] = set()
+    selected_title_keys: list[str] = []
     source_counts: Counter[int] = Counter()
     source_count = max(1, len(groups))
     diversity_window = diversity_limit or limit
     soft_source_cap = max(1, math.ceil(diversity_window / source_count))
 
-    for candidate in candidates:
-        key = _story_key(candidate.record)
-        if key in selected_keys or source_counts[candidate.source_index] >= soft_source_cap:
-            continue
+    def _is_already_selected(record: RSSRecord) -> bool:
+        if _story_key(record) in selected_keys:
+            return True
+        return has_similar_title(normalize_title_key(record.title), selected_title_keys)
+
+    def _record_selected(candidate: _Candidate) -> None:
         selected.append(candidate)
-        selected_keys.add(key)
+        selected_keys.add(_story_key(candidate.record))
+        title_key = normalize_title_key(candidate.record.title)
+        if title_key:
+            selected_title_keys.append(title_key)
+
+    for candidate in candidates:
+        if _is_already_selected(candidate.record) or source_counts[candidate.source_index] >= soft_source_cap:
+            continue
+        _record_selected(candidate)
         source_counts[candidate.source_index] += 1
         if len(selected) >= limit:
             return [item.record for item in selected]
 
     for candidate in candidates:
-        key = _story_key(candidate.record)
-        if key in selected_keys:
+        if _is_already_selected(candidate.record):
             continue
-        selected.append(candidate)
-        selected_keys.add(key)
+        _record_selected(candidate)
         if len(selected) >= limit:
             break
 
