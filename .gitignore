@@ -18,3 +18,6 @@ __pycache__/
 .coverage
 *.pyc
 *.egg-info/
+
+# Local code search index (semantic-index)
+.semantic_index.db*
