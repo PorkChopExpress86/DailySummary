@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from dailysummary.models import RSSRecord, StorySummary
 from dailysummary.summarizer import (
     BriefingSummarizer,
     OutputValidator,
     SummarizerBackend,
+    SummarizerError,
 )
 
 from helpers import read_fixture
@@ -141,7 +144,7 @@ def test_antigravity_backend_success():
     mock_runner.return_value.stdout = "Successful summary."
     mock_runner.return_value.stderr = ""
 
-    backend = AntigravityBackend(model="Gemini 4 Hydrogen (Low)", runner=mock_runner)
+    backend = AntigravityBackend(model="Gemini Hydrogen (Low)", runner=mock_runner)
     result = backend.complete("Test prompt")
     assert result == "Successful summary."
     mock_runner.assert_called_once()
@@ -150,7 +153,7 @@ def test_antigravity_backend_success():
         "-p",
         "Test prompt",
         "--model",
-        "Gemini 4 Hydrogen (Low)",
+        "Gemini Hydrogen (Low)",
         "--disable-slash-commands",
     ]
 
@@ -166,10 +169,37 @@ def test_antigravity_backend_error_exit_and_timeout():
     mock_runner_err.return_value.stdout = ""
     mock_runner_err.return_value.stderr = "Model error"
 
-    backend_err = AntigravityBackend(model="Gemini 4 Hydrogen (Low)", runner=mock_runner_err)
-    assert backend_err.complete("Test prompt") == ""
+    backend_err = AntigravityBackend(model="Gemini Hydrogen (Low)", runner=mock_runner_err)
+    with pytest.raises(SummarizerError, match="exited 1: Model error"):
+        backend_err.complete("Test prompt")
 
     # Timeout
-    mock_runner_timeout = MagicMock(side_effect=subprocess.TimeoutExpired(cmd=["agy"], timeout=10))
-    backend_timeout = AntigravityBackend(model="Gemini 4 Hydrogen (Low)", runner=mock_runner_timeout)
-    assert backend_timeout.complete("Test prompt") == ""
+    mock_runner_timeout = MagicMock(side_effect=subprocess.TimeoutExpired(cmd=["agy", "Test prompt"], timeout=10))
+    backend_timeout = AntigravityBackend(model="Gemini Hydrogen (Low)", runner=mock_runner_timeout)
+    with pytest.raises(SummarizerError, match="timed out after 330s") as timeout_error:
+        backend_timeout.complete("Test prompt")
+    assert "Test prompt" not in str(timeout_error.value)
+
+    # Missing binary
+    backend_missing = AntigravityBackend(
+        model="Gemini Hydrogen (Low)", runner=MagicMock(side_effect=FileNotFoundError(2, "No such file"))
+    )
+    with pytest.raises(SummarizerError, match="could not run"):
+        backend_missing.complete("Test prompt")
+
+
+def test_failed_calls_are_recorded_and_fall_back():
+    class RaisingBackend:
+        def complete(self, prompt: str, *, model: str | None = None) -> str:
+            raise SummarizerError("model X is not recognized\nAvailable models:\n  Y")
+
+    records = [RSSRecord(title="T", link="https://example.com/1", description="Original description.")]
+
+    summarizer = BriefingSummarizer(backend=RaisingBackend(), market_backend=FakeBackend("  \n"))
+    assert summarizer.summarize_stories(records)[0].summary == "Original description."
+    assert summarizer.assess_market_outlook(records).is_fallback
+    assert summarizer.failures == ["model X is not recognized", "the model returned no output"]
+
+    healthy = BriefingSummarizer(backend=FakeBackend("A summary."))
+    healthy.summarize_stories(records)
+    assert healthy.failures == []

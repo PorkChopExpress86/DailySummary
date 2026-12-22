@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import subprocess
 import sys
 from typing import Callable, Protocol, Sequence
@@ -13,11 +13,18 @@ from dailysummary.formatting.html import (
 from dailysummary.models import MarketOutlook, RSSRecord, StorySummary
 
 
+_MAX_FAILURE_REASON_CHARS = 200
+
+
+class SummarizerError(RuntimeError):
+    """A backend could not produce a completion; the message says why."""
+
+
 class SummarizerBackend(Protocol):
     """Execution adapter protocol decoupling LLM invocation from completion logic."""
 
     def complete(self, prompt: str, *, model: str | None = None) -> str:
-        """Execute raw prompt against model backend, returning raw stdout/text."""
+        """Return the model's raw text, or raise if the call failed."""
         ...
 
 
@@ -39,13 +46,14 @@ class AntigravityBackend:
                 text=True,
                 timeout=self.timeout,
             )
-            if result.returncode != 0:
-                print(f"[AntigravityBackend] '{self.binary}' exited {result.returncode}: {result.stderr}", file=sys.stderr)
-                return ""
-            return result.stdout or ""
-        except (subprocess.TimeoutExpired, OSError) as exc:
-            print(f"[AntigravityBackend] Invocation failed: {exc}", file=sys.stderr)
-            return ""
+        except subprocess.TimeoutExpired as exc:
+            # str(exc) would repeat the whole command line, prompt included.
+            raise SummarizerError(f"'{self.binary}' timed out after {self.timeout:g}s") from exc
+        except OSError as exc:
+            raise SummarizerError(f"'{self.binary}' could not run: {exc}") from exc
+        if result.returncode != 0:
+            raise SummarizerError(f"'{self.binary}' exited {result.returncode}: {(result.stderr or '').strip()}")
+        return result.stdout or ""
 
 
 class OutputValidator:
@@ -108,6 +116,9 @@ class BriefingSummarizer:
     backend: SummarizerBackend
     market_backend: SummarizerBackend | None = None
     validator: type[OutputValidator] = OutputValidator
+    # One short reason per failed call. Sections are summarized in parallel threads;
+    # list.append is atomic, so no lock is needed.
+    failures: list[str] = field(default_factory=list)
 
     def summarize_stories(self, records: Sequence[RSSRecord]) -> tuple[StorySummary, ...]:
         """Summarize news records with guaranteed 1:1 cardinality and safe HTML formatting."""
@@ -193,11 +204,17 @@ class BriefingSummarizer:
         return f"🔬 Weekly Test Report: {status}\n\n{sanitized_summary}"
 
     def _safe_complete(self, backend: SummarizerBackend, prompt: str) -> str:
+        """Complete a prompt, recording any failure and returning "" so callers fall back."""
         try:
-            return backend.complete(prompt)
+            output = backend.complete(prompt)
+            if output.strip():
+                return output
+            error = "the model returned no output"
         except Exception as exc:
-            print(f"[BriefingSummarizer] Backend execution error: {exc}", file=sys.stderr)
-            return ""
+            error = str(exc).strip() or type(exc).__name__
+        print(f"[BriefingSummarizer] Summary call failed: {error}", file=sys.stderr)
+        self.failures.append(error.splitlines()[0][:_MAX_FAILURE_REASON_CHARS])
+        return ""
 
     def _build_news_prompt(self, records: Sequence[RSSRecord]) -> str:
         prompt = (

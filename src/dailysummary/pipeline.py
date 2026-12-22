@@ -11,7 +11,8 @@ import httpx
 from dailysummary.briefing import BriefingComposer
 from dailysummary.config import AppConfig
 from dailysummary.constants import DEFAULT_HISTORY_FILE
-from dailysummary.models import BenchmarkRecord
+from dailysummary.formatting.html import escape_html_text
+from dailysummary.models import BenchmarkRecord, SectionPayload
 from dailysummary.publisher import (
     BriefingJournal,
     BriefingPublisher,
@@ -91,7 +92,22 @@ class DailySummaryPipeline:
                 time_fn=self.time_fn,
             )
 
+    def _summary_failure_warning(self) -> tuple[SectionPayload, ...]:
+        """A leading warning message when any AI call failed, otherwise nothing."""
+        failures = self.summarizer.failures
+        if not failures:
+            return ()
+        reasons = "\n".join(f"- {escape_html_text(reason)}" for reason in dict.fromkeys(failures))
+        calls = "1 AI call" if len(failures) == 1 else f"{len(failures)} AI calls"
+        return (
+            SectionPayload(
+                title="⚠️ AI summaries failed",
+                content=f"{calls} failed, so parts of this briefing use fallback text.\n{reasons}",
+            ),
+        )
+
     def run(self, dry_run: bool = False, target_date: date | None = None) -> list[tuple[str, str]]:
+        self.summarizer.failures.clear()
         briefing = self.composer.compose(target_date)
         benchmark = BenchmarkRecord(
             total_duration_seconds=briefing.total_duration_seconds,
@@ -99,5 +115,6 @@ class DailySummaryPipeline:
             ordered_step_names=briefing.ordered_step_names,
             timestamp=int(self.time_fn()),
         )
-        result = self.publisher.publish(briefing.sections, benchmark=benchmark, dry_run=dry_run)
+        sections = (*self._summary_failure_warning(), *briefing.sections)
+        result = self.publisher.publish(sections, benchmark=benchmark, dry_run=dry_run)
         return list(result.delivered_sections)

@@ -5,7 +5,7 @@ from datetime import date, datetime
 
 from dailysummary.config import AppConfig
 from dailysummary.pipeline import DailySummaryPipeline
-from dailysummary.summarizer import BriefingSummarizer
+from dailysummary.summarizer import BriefingSummarizer, SummarizerError
 
 from helpers import read_fixture
 
@@ -251,3 +251,42 @@ def test_pipeline_selects_three_ranked_unique_stories_per_news_section(fixtures_
     assert len(market.prompts) == 1
     assert "AI momentum offsets rate fears" in sections["🧭 S&P 500 Market Outlook"]
     assert all(prompt.count("\nDESC:") <= 3 for prompt in summarizer.prompts)
+
+
+class FailingBackend:
+    def complete(self, prompt: str, *, model: str | None = None) -> str:
+        raise SummarizerError("model <X> is not recognized\nAvailable models:\n  Y")
+
+
+def run_live_pipeline(fixtures_dir, tmp_path, backend, market_backend):
+    client = FakeClient(fixtures_dir)
+    pipeline = DailySummaryPipeline(
+        config=make_config(),
+        client=client,
+        summarizer=BriefingSummarizer(backend=backend, market_backend=market_backend),
+        history_file=tmp_path / "history.json",
+        sleep_fn=lambda _: None,
+        now_fn=lambda: datetime(2026, 4, 27, 5, 45),
+        time_fn=lambda: 1777296600,
+    )
+    pipeline.run(target_date=date(2026, 4, 27))
+    return [data["text"] for _, _, data in client.posts]
+
+
+def test_pipeline_sends_one_warning_first_when_summaries_fail(fixtures_dir, tmp_path):
+    messages = run_live_pipeline(fixtures_dir, tmp_path, FailingBackend(), FakeMarketBackend())
+
+    assert messages[0].startswith("<b>⚠️ AI summaries failed</b>")
+    # Repeated reasons collapse to one escaped line, without the CLI's model list.
+    assert messages[0].count("model &lt;X&gt; is not recognized") == 1
+    assert "Available models" not in messages[0]
+    assert sum("AI summaries failed" in message for message in messages) == 1
+    # The briefing itself still goes out.
+    assert any("🇺🇸 US News" in message for message in messages)
+
+
+def test_pipeline_sends_no_warning_when_summaries_succeed(fixtures_dir, tmp_path):
+    messages = run_live_pipeline(fixtures_dir, tmp_path, FakeSummarizerBackend(), FakeMarketBackend())
+
+    assert messages
+    assert not any("AI summaries failed" in message for message in messages)

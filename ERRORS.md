@@ -34,10 +34,10 @@
 
 ---
 
-## agy not found under systemd timer (silent summary degradation)
+## agy not found under systemd timer (summaries degrade)
 
-**Symptom**: Briefing sends successfully but all news summaries are raw `record.description` fallbacks; S&P 500 shows the canned "Mixed signals across the latest S&P 500 headlines" outlook. Journal shows `[AntigravityBackend] Invocation failed: [Errno 2] No such file or directory`.  
-**Cause**: The systemd user service runs with a stripped PATH that doesn't include `~/.local/bin` where `agy` is installed. `AntigravityBackend` catches `OSError` and returns `""` so the pipeline continues without failing.  
+**Symptom**: Briefing sends successfully but all news summaries are raw `record.description` fallbacks; S&P 500 shows the canned "Mixed signals across the latest S&P 500 headlines" outlook. The briefing opens with a `⚠️ AI summaries failed` message, and the journal shows `[BriefingSummarizer] Summary call failed: 'agy' could not run: [Errno 2] No such file or directory`.  
+**Cause**: The systemd user service runs with a stripped PATH that doesn't include `~/.local/bin` where `agy` is installed. `BriefingSummarizer` catches the failure and falls back so the pipeline continues.  
 **Fix**: Confirm `ops/systemd/daily-summary.service` contains `Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin`, then run `python scripts/sync_systemd_units.py && systemctl --user daemon-reload`. Alternatively set `AGY_BIN=~/.local/bin/agy` in `.env` to bypass PATH lookup entirely.
 
 ---
