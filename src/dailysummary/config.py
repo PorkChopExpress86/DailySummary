@@ -17,8 +17,9 @@ REQUIRED_ENV_VARS = (
 )
 
 # Antigravity (`agy`) CLI model names. Must match `agy models` output verbatim.
-DEFAULT_AGY_MODEL = "Gemini Hydrogen (Low)"
-DEFAULT_AGY_MARKET_MODEL = "Gemini Hydrogen (Low)"
+# The weekly check in model_check.py rewrites the DEFAULT_AGY_MODEL line.
+DEFAULT_AGY_MODEL = "Gemini Helium (Medium)"
+DEFAULT_AGY_MARKET_MODEL = DEFAULT_AGY_MODEL
 
 
 @dataclass(slots=True, frozen=True)

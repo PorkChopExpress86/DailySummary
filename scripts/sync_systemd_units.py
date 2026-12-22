@@ -14,7 +14,11 @@ UNIT_NAMES = (
     "daily-summary.timer",
     "daily-summary-tests.service",
     "daily-summary-tests.timer",
+    "daily-summary-model-check.service",
+    "daily-summary-model-check.timer",
 )
+SERVICES = tuple(name for name in UNIT_NAMES if name.endswith(".service"))
+TIMERS = tuple(name for name in UNIT_NAMES if name.endswith(".timer"))
 
 
 def run_systemctl(*args: str, check: bool = False) -> subprocess.CompletedProcess[str]:
@@ -39,10 +43,10 @@ def sync_units(*, target_dir: Path = USER_UNIT_DIR, restart: bool = True) -> Non
     source_dir = PROJECT_ROOT / "ops" / "systemd"
     install_units(source_dir, target_dir)
     run_systemctl("daemon-reload", check=True)
-    run_systemctl("reset-failed", "daily-summary.service", "daily-summary-tests.service")
-    run_systemctl("enable", "daily-summary.timer", "daily-summary-tests.timer", check=True)
+    run_systemctl("reset-failed", *SERVICES)
+    run_systemctl("enable", *TIMERS, check=True)
     if restart:
-        run_systemctl("restart", "daily-summary.timer", "daily-summary-tests.timer", check=True)
+        run_systemctl("restart", *TIMERS, check=True)
 
 
 def show_status() -> None:

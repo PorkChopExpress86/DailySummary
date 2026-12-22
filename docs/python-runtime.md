@@ -43,6 +43,8 @@ Canonical user-systemd units live under `ops/systemd/`:
 - `daily-summary.timer`
 - `daily-summary-tests.service`
 - `daily-summary-tests.timer`
+- `daily-summary-model-check.service`
+- `daily-summary-model-check.timer`
 
 Install and restart the user timers with:
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the DailySummary agy model check weekly
+
+[Timer]
+OnCalendar=Sun *-*-* 18:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

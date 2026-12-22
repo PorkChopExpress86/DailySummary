@@ -21,6 +21,7 @@ dev = [
 [project.scripts]
 daily-summary = "dailysummary.cli:main"
 daily-summary-test-report = "dailysummary.test_report:main"
+daily-summary-model-check = "dailysummary.model_check:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

@@ -4,6 +4,12 @@ Newest first. Only records decisions, dead ends, and constraints not obvious fro
 
 ---
 
+## 2026-12-21 — Moved to Gemini Helium (Medium), with a weekly model check
+
+Both `agy` calls now use `Gemini Helium (Medium)`, the successor to Hydrogen in the same speed/cost tier. `model_check.py` looks for the next successor every Sunday, because an `agy` rename had silently broken summaries for three days.
+
+`agy models` gives no release dates or tiers, so `agy` researches them on the web, but it never edits the code. Python applies the answer only if it is a listed Gemini model at Medium effort with a later release date, and it passes a live trial and the test suite. Other vendors are excluded on purpose. The edit is left uncommitted so a person reviews it.
+
 ## 2026-08-18 — Fixed S&P 500 (and other slow-churn feeds) starving to 1-2 stories
 
 User reported the S&P 500 section showing only 1 story. `history.json` showed it had been full (3 stories) through 2026-08-16, then dropped to 1 starting the 2026-08-17 10:45 UTC systemd run — before the `947c233`/`24e823d` refactor commits even landed (those were pushed later that day), so this predates and is unrelated to that work.

@@ -1,0 +1,14 @@
+[Unit]
+Description=Check for a newer comparable agy model and update DailySummary
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/scripts/DailySummary
+# Ensure the Antigravity CLI (installed in ~/.local/bin) resolves.
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/scripts/DailySummary/.venv/bin/daily-summary-model-check
+
+[Install]
+WantedBy=default.target

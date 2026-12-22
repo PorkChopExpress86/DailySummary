@@ -23,6 +23,9 @@ python3 -m venv .venv && .venv/bin/python -m pip install -e .[dev]
 # Preview the weekly test report
 .venv/bin/daily-summary-test-report --dry-run tests/python
 
+# Preview the weekly model check (no edit, no Telegram)
+.venv/bin/daily-summary-model-check --dry-run
+
 # Install units after editing ops/systemd/ (also reloads systemd and restarts the timers)
 .venv/bin/python scripts/sync_systemd_units.py
 
@@ -46,6 +49,7 @@ src/dailysummary/
   publisher.py        — BriefingPublisher (05:45 gate, pacing) + BriefingJournal (atomic history.json)
   summarizer.py       — BriefingSummarizer (prompts), OutputValidator, AntigravityBackend (agy subprocess)
   test_report.py      — runs pytest, summarizes via agy, sends to Telegram
+  model_check.py      — weekly: moves DEFAULT_AGY_MODEL to a newer comparable model
   config.py, constants.py (RSS feed URLs), models.py (domain dataclasses)
   formatting/html.py  — escape_html_text, sanitize_summary_text
   services/
@@ -73,6 +77,7 @@ src/dailysummary/
 
 - **`agy` failures don't stop the briefing.** `AntigravityBackend` raises `SummarizerError`; `BriefingSummarizer` logs it, records it in `failures` and falls back to raw RSS descriptions and a canned "Mixed signals…" outlook. The pipeline then sends a `⚠️ AI summaries failed` message first. Full errors are in the journal.
 - **`agy` model names change.** `AGY_MODEL` and `AGY_MARKET_MODEL` (defaults in `config.py`) must match a name in `agy models` verbatim.
+- **`config.py` may change by itself.** The Sunday 18:00 model check has `agy` look for a newer Gemini model in the same speed/cost tier, always at Medium effort. If it passes a trial and the tests, the check rewrites the `DEFAULT_AGY_MODEL` line, sends a Telegram message and leaves the edit uncommitted. Keep that line a plain string, and name the model only there so one edit covers everything.
 - **`agy` needs PATH and `$HOME`.** The systemd units add `~/.local/bin` to PATH; an absolute `AGY_BIN` in `.env` also works. Its login lives under `$HOME`.
 - **Redirecting feeds look empty.** The shared `httpx.Client` in `pipeline.py` needs `follow_redirects=True`, or feeds that 301 (such as MarketWatch) return 0 items with no error.
 - **pollen.com is an undocumented API.** It needs a `Referer: https://www.pollen.com/` header and its response shape can change. Data more than 2 days old is labelled `⚠️ No newer report since <date>`.
