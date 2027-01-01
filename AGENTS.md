@@ -86,7 +86,7 @@ src/dailysummary/
 
 - [ERRORS.md](ERRORS.md) — when something breaks: symptoms, causes and fixes for known failures.
 - [MEMORY.md](MEMORY.md) — before changing a design: past decisions and rejected approaches.
-- [CONTEXT.md](CONTEXT.md) — when naming or modelling something: the domain glossary.
+- [GLOSSARY.md](GLOSSARY.md) — when naming or modelling something: the domain glossary.
 - [skills/daily-summary-manager/SKILL.md](skills/daily-summary-manager/SKILL.md) — when adding a feed, debugging an API or tuning prompts.
 - [docs/SCHOOL_CAFE_API.md](docs/SCHOOL_CAFE_API.md) — when changing the lunch menu fetch.
 - [docs/systemd-timer.md](docs/systemd-timer.md) and [docs/systemd-user-unit-paths.md](docs/systemd-user-unit-paths.md) — when changing the schedule or units.

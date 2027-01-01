@@ -1,4 +1,4 @@
-# CONTEXT.md — DailySummary Domain Glossary
+# GLOSSARY.md — DailySummary Domain Glossary
 
 This document defines the core domain concepts, entities, and architectural vocabulary for the `DailySummary` automated briefing system.
 
